@@ -8,11 +8,6 @@ end
 
 _NoGraphNode{M}() where M = _NoGraphNode(_NoMask{M}())
 
-# The graph stores its nodes in flat pools (`masks`, `archetypes`, `neighbors`)
-# addressed by a 1-based `UInt32` node id, so that no node value is ever boxed.
-# The `nodes` map associates each component mask with its node id and the
-# `neighbors` array stores, per node, the ids of the adjacent nodes indexed by
-# component id (`0` means no edge). Node `1` is always the root (empty mask).
 mutable struct _Graph{M}
     const mask::_MutableMask{M}
     const nodes::_Linear_Map{_Mask{M},UInt32,true,true,NoZero,NoZero}
@@ -59,12 +54,12 @@ end
 function _find_or_create(g::_Graph, mask::_MutableMask)
     immut_mask = _Mask(mask)
     get!(() -> begin
-        id = UInt32(length(g.masks) + 1)
-        push!(g.masks, immut_mask)
-        push!(g.archetypes, typemax(UInt32))
-        push!(g.neighbors, UInt32[])
-        id
-    end, g.nodes, immut_mask)
+            id = UInt32(length(g.masks) + 1)
+            push!(g.masks, immut_mask)
+            push!(g.archetypes, typemax(UInt32))
+            push!(g.neighbors, UInt32[])
+            id
+        end, g.nodes, immut_mask)
 end
 
 @inline function _check_find_node(start_mask::_Mask, add_mask::_Mask, rem_mask::_Mask)
