@@ -50,7 +50,7 @@ function _set_neighbor!(g::_Graph, node::UInt32, bit::Int, neighbor::UInt32)
     if length(vec) < bit
         old_len = length(vec)
         resize!(vec, (bit + _vec_map_chunk_size) & -_vec_map_chunk_size)
-        fill!(@view(vec[(old_len + 1):end]), UInt32(0))
+        fill!(@view(vec[(old_len+1):end]), UInt32(0))
     end
     @inbounds vec[bit] = neighbor
     return nothing

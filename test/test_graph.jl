@@ -27,7 +27,16 @@
     add = (5,)
     remove = ()
 
-    node3 = _find_node(graph, start, _start_mask(graph, start), add, remove, _Mask{1}(add...), _Mask{1}(remove...), _NoUseMap())
+    node3 = _find_node(
+        graph,
+        start,
+        _start_mask(graph, start),
+        add,
+        remove,
+        _Mask{1}(add...),
+        _Mask{1}(remove...),
+        _NoUseMap(),
+    )
     @test node3 != start
     @test _get_bit(graph.masks[Int(node3)], 5)
     @test graph.neighbors[Int(start)][5] == node3
