@@ -84,25 +84,16 @@ end
     end
 end
 
-@inline _check_find_node(start_mask::_NoMask, add_mask::_Mask, rem_mask::_NoMask) = nothing
-@inline _check_find_node(start_mask::_NoMask, add_mask::_NoMask, rem_mask::_NoMask) = nothing
-@inline _check_find_node(start_mask::_Mask, add_mask::_NoMask, rem_mask::_NoMask) = nothing
+_check_find_node(start_mask::_Mask, add_mask::_NoMask, rem_mask::_NoMask) = nothing
 
-@inline _new_mask(start_mask::_Mask, add_mask::_Mask, rem_mask::_Mask) =
+_new_mask(start_mask::_Mask, add_mask::_Mask, rem_mask::_Mask) =
     _clear_bits(_or(add_mask, start_mask), rem_mask)
-@inline _new_mask(start_mask::_Mask, add_mask::_Mask, rem_mask::_NoMask) = _or(add_mask, start_mask)
-@inline _new_mask(start_mask::_Mask, add_mask::_NoMask, rem_mask::_Mask) = _clear_bits(start_mask, rem_mask)
-@inline _new_mask(start_mask::_NoMask, add_mask::_Mask, rem_mask::_NoMask) = add_mask
-@inline _new_mask(start_mask::_Mask, add_mask::_NoMask, rem_mask::_NoMask) = start_mask
-@inline function _new_mask(start_mask::_NoMask{M}, add_mask::_NoMask{M}, rem_mask::_NoMask{M}) where M
-    return _Mask{M}()
-end
+_new_mask(start_mask::_Mask, add_mask::_Mask, rem_mask::_NoMask) = _or(add_mask, start_mask)
+_new_mask(start_mask::_Mask, add_mask::_NoMask, rem_mask::_Mask) = _clear_bits(start_mask, rem_mask)
+_new_mask(start_mask::_Mask, add_mask::_NoMask, rem_mask::_NoMask) = start_mask
 
-@inline _start_mask(g::_Graph{M}, start::UInt32) where M = @inbounds g.masks[Int(start)]
-@inline _start_mask(g::_Graph{M}, start::_NoGraphNode{M}) where M = _Mask{M}()
-
-@inline _path_start(g::_Graph, start::UInt32) = start
-@inline _path_start(g::_Graph, start::_NoGraphNode) = UInt32(1)
+_path_start(g::_Graph, start::UInt32) = start
+_path_start(g::_Graph, start::_NoGraphNode) = UInt32(1)
 
 function _find_node(g::_Graph{M}, start::Union{UInt32,_NoGraphNode{M}},
     start_mask::Union{_Mask{M},_NoMask{M}}, add::Tuple{Vararg{Int}},

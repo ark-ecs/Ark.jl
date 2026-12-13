@@ -30,7 +30,7 @@
     node3 = _find_node(
         graph,
         start,
-        _start_mask(graph, start),
+        graph.masks[Int(start)],
         add,
         remove,
         _Mask{1}(add...),
@@ -42,19 +42,19 @@
     @test graph.neighbors[Int(start)][5] == node3
     @test graph.neighbors[Int(node3)][5] == start
 
-    node4 = _find_node(graph, node3, _start_mask(graph, node3), (), (5,), _Mask{1}(), _Mask{1}(5), _UseMap())
+    node4 = _find_node(graph, node3, graph.masks[Int(node3)], (), (5,), _Mask{1}(), _Mask{1}(5), _UseMap())
     @test node4 == start
 
     # Test error on removing nonexistent component
     @test_throws(
         "ArgumentError: entity does not have component to remove",
-        _find_node(graph, start, _start_mask(graph, start), (), (7,), _Mask{1}(), _Mask{1}(7), _UseMap())
+        _find_node(graph, start, graph.masks[Int(start)], (), (7,), _Mask{1}(), _Mask{1}(7), _UseMap())
     )
 
     # Test error on adding duplicate component
     @test_throws(
         "ArgumentError: entity already has component to add",
-        _find_node(graph, node3, _start_mask(graph, node3), (5,), (), _Mask{1}(5), _Mask{1}(), _UseMap())
+        _find_node(graph, node3, graph.masks[Int(node3)], (5,), (), _Mask{1}(5), _Mask{1}(), _UseMap())
     )
 
     world = TestWorld(Position, Velocity)
