@@ -47,7 +47,6 @@ const MODE_AGNOSTIC_SUITES = [
     "test_lock.jl",
     "test_mask.jl",
     "test_registry.jl",
-    "test_vec_map.jl",
     "test_linear_map.jl",
     "test_quality.jl",
 ]

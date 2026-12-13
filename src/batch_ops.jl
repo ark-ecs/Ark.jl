@@ -756,8 +756,8 @@ end
     exprs = Expr[]
 
     CS = _schema_storage_types(Storage)
-    add_ids = tuple(Int[_component_index(CS, T) for T in add_types]...)
-    rem_ids = tuple(Int[_component_index(CS, T) for T in rem_types]...)
+    add_ids = tuple(sort!(Int[_component_index(CS, T) for T in add_types])...)
+    rem_ids = tuple(sort!(Int[_component_index(CS, T) for T in rem_types])...)
     rel_ids = tuple(Int[_component_index(CS, T) for T in rel_types]...)
 
     num_ids = length(add_ids) + length(rem_ids)
@@ -869,14 +869,14 @@ end
                             _fire_add(
                                 world_state._event_manager,
                                 OnAddComponents, batch_table,
-                                old_mask, new_archetype.node.mask,
+                                old_mask, new_archetype.mask,
                             )
                         end
                         if has_rel_obs
                             _fire_add(
                                 world_state._event_manager,
                                 OnAddRelations, batch_table,
-                                old_mask, new_archetype.node.mask,
+                                old_mask, new_archetype.mask,
                             )
                         end
                     end
