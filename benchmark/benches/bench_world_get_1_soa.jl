@@ -1,8 +1,10 @@
+using Random
 
 function setup_world_get_1_soa(n_entities::Int)
     world = World(
         Position => Storage{StructArray},
-        Velocity => Storage{StructArray},
+        Velocity => Storage{StructArray};
+        boxed=BOXED,
     )
 
     entities = Vector{Entity}()
@@ -16,7 +18,9 @@ function setup_world_get_1_soa(n_entities::Int)
         pos = world[e][Position]
         sum += pos.x
     end
-    sum
+
+    rng = Xoshiro(42)
+    shuffle!(rng, entities)
 
     return (entities, world)
 end

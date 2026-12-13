@@ -19,7 +19,7 @@ Note that components are not initialized/undef unless set in the callback in thi
 # Arguments
 
   - `f::Function`: Optional callback for initialization, can be passed as a `do` block.
-  - `world::World`: The [World](@ref) instance to use.
+  - `world::World`: The [`World`](@ref) instance to use.
   - `n::Int`: The number of entities to create.
   - `components::Tuple`: A tuple of components to add. Either default values like
     `(Position(0, 0), Velocity(1, 1), ChildOf() => parent)`, or types like
@@ -130,10 +130,10 @@ function _get_tables(
     state::_WorldState,
     arches::Vector{<:_Archetype},
     arches_hot::Vector{<:_ArchetypeHot},
-    filter::Filter,
+    filter::_MaskFilter,
 )::Tuple{Vector{UInt32},Bool}
-    if _is_cached(filter._filter)
-        tables = filter._filter.tables.ids
+    if _is_cached(filter)
+        tables = filter.tables.ids
         any_relations = false
         for table_id in tables
             if _has_relations(state._tables[table_id])
@@ -147,7 +147,7 @@ function _get_tables(
     any_relations = false
     for arch in eachindex(arches)
         @inbounds archetype_hot = arches_hot[arch]
-        if !_matches(filter._filter, archetype_hot)
+        if !_matches(filter, archetype_hot)
             continue
         end
         if !archetype_hot.has_relations
@@ -162,10 +162,10 @@ function _get_tables(
         if isempty(archetype.tables)
             continue
         end
-        arch_tables = _get_tables(state, archetype, filter._filter.relations)
+        arch_tables = _get_tables(state, archetype, filter.relations)
         for table_id in arch_tables
             table = @inbounds state._tables[Int(table_id)]
-            if !isempty(table.entities) && _matches(state._relations, table, filter._filter.relations)
+            if !isempty(table.entities) && _matches(state._relations, table, filter.relations)
                 push!(tables, table.id)
                 any_relations = true
             end
@@ -199,7 +199,7 @@ end
 """
     remove_entities!([f::Function], world::World, filter::Filter)
 
-Removes all entities that match the given [Filter](@ref) from the [World](@ref).
+Removes all entities that match the given [`Filter`](@ref) from the [`World`](@ref).
 
 The optional callback/`do` block is called on them before the removal.
 The callback's argument is an [Entities](@ref) list.
@@ -240,7 +240,7 @@ end
 """
     set_relations!([f::Function], world::World, filter::Filter::Entity, relations::Tuple)
 
-Sets relation targets for the given components of all [entities](@ref Entity) matching the given [Filter](@ref).
+Sets relation targets for the given components of all [entities](@ref Entity) matching the given [`Filter`](@ref).
 Optionally runs a callback/`do`-block on the affected entities.
 
 # Example
@@ -295,7 +295,7 @@ end
         add::Tuple=(),
     )
 
-Adds components to all [entities](@ref Entity) matching the given [Filter](@ref).
+Adds components to all [entities](@ref Entity) matching the given [`Filter`](@ref).
 
 Components can be added as types or as values.
 In the latter case, types are inferred from the add values.
@@ -308,8 +308,8 @@ Note that components are not initialized/undef unless set in the callback in thi
 # Arguments
 
   - `f::Function`: Optional callback for initialization, can be passed as a `do` block.
-  - `world::World`: The [World](@ref) instance to use.
-  - `filter::Filter`: The [Filter](@ref) to select entities.
+  - `world::World`: The [`World`](@ref) instance to use.
+  - `filter::Filter`: The [`Filter`](@ref) to select entities.
   - `add::Tuple`: A tuple of components to add. Either default values like
     `(Position(0, 0), Velocity(1, 1), ChildOf() => parent,)` or types
     like `(Position, Velocity, ChildOf => parent)`.
@@ -394,7 +394,7 @@ end
         remove::Tuple=(),
     )
 
-Removes components from all [entities](@ref Entity) matching the given [Filter](@ref).
+Removes components from all [entities](@ref Entity) matching the given [`Filter`](@ref).
 
 A callback/`do`-block can be run on the affected entities.
 It takes an [entities column](@ref Ark.Entities) as argument.
@@ -402,8 +402,8 @@ It takes an [entities column](@ref Ark.Entities) as argument.
 # Arguments
 
   - `f::Function`: Optional callback for initialization, can be passed as a `do` block.
-  - `world::World`: The [World](@ref) instance to use.
-  - `filter::Filter`: The [Filter](@ref) to select entities.
+  - `world::World`: The [`World`](@ref) instance to use.
+  - `filter::Filter`: The [`Filter`](@ref) to select entities.
   - `remove::Tuple`: A tuple of component types to remove, like `(Position, Velocity)`
 
 # Examples
@@ -469,7 +469,7 @@ end
         remove::Tuple=(),
     )
 
-Adds and removes components on all [entities](@ref Entity) matching the given [Filter](@ref).
+Adds and removes components on all [entities](@ref Entity) matching the given [`Filter`](@ref).
 
 Components can be added as types or as values.
 In the latter case, types are inferred from the add values.
@@ -482,8 +482,8 @@ Note that components are not initialized/undef unless set in the callback in thi
 # Arguments
 
   - `f::Function`: Optional callback for initialization, can be passed as a `do` block.
-  - `world::World`: The [World](@ref) instance to use.
-  - `filter::Filter`: The [Filter](@ref) to select entities.
+  - `world::World`: The [`World`](@ref) instance to use.
+  - `filter::Filter`: The [`Filter`](@ref) to select entities.
   - `add::Tuple`: A tuple of components to add. Either default values like
     `(Position(0, 0), Velocity(1, 1), ChildOf() => parent,) or types like `(Position, Velocity, ChildOf => parent,)`.
   - `remove::Tuple`: A tuple of component types to remove, like `(Position, Velocity)`
@@ -593,7 +593,7 @@ end
         _lock(world_state._lock)
 
         arches, arches_hot = _get_archetypes(world_state, filter)
-        tables, _ = _get_tables(world_state, arches, arches_hot, filter)
+        tables, _ = _get_tables(world_state, arches, arches_hot, filter._filter)
         batches = world_state._pool.batches
 
         for table_id in tables
@@ -703,7 +703,7 @@ end
         _lock(world_state._lock)
 
         arches, arches_hot = _get_archetypes(world_state, filter)
-        tables, _ = _get_tables(world_state, arches, arches_hot, filter)
+        tables, _ = _get_tables(world_state, arches, arches_hot, filter._filter)
         batches = world_state._pool.batches
 
         for table_id in tables
@@ -821,12 +821,12 @@ end
     if DEF === Val{true}
         for i in 1:length(add_types)
             T = add_types[i]
-            stor_sym = Symbol("stor", i)
+            cols_sym = Symbol("cols", i)
             col_sym = Symbol("col", i)
             val_expr = :(add.$i)
 
-            push!(exprs, :($stor_sym = _get_storage(stores, $T)))
-            push!(exprs, :(@inbounds $col_sym = $stor_sym.data[new_table_index]))
+            push!(exprs, :($cols_sym = _get_component_columns(stores, $T)))
+            push!(exprs, :(@inbounds $col_sym = $cols_sym[new_table_index]))
             push!(exprs, :(@inbounds fill!(view($col_sym, start_idx:length($col_sym)), $val_expr)))
         end
     end
@@ -907,7 +907,7 @@ end
         _check_locked(world_state)
 
         arches, arches_hot = _get_archetypes(world_state, filter)
-        tables, any_relations = _get_tables(world_state, arches, arches_hot, filter)
+        tables, any_relations = _get_tables(world_state, arches, arches_hot, filter._filter)
 
         has_entity_obs = _has_observers(world_state._event_manager, OnRemoveEntity)
         has_rel_obs = any_relations && _has_observers(world_state._event_manager, OnRemoveRelations)
@@ -966,20 +966,20 @@ end
             if isempty(table)
                 continue
             end
-            for entity in table.entities
-                $(world_has_rel ?
-                  :(
+            $(world_has_rel ?
+              :(
+                for entity in table.entities
                     if world_state._targets[entity._id]
                         push!(cleanup, entity)
                     end
-                ) :
-                  (:(nothing))
-                )
-                _recycle(world_state._entity_pool, entity)
-            end
+                end
+            ) :
+              (:(nothing))
+            )
+            _recycle_entities!(world_state._entity_pool, table.entities._data)
             empty!(table)
             for comp in world_state._archetypes[table.archetype].components
-                _clear_component_data!(stores, comp, table.id)
+                _clear_component_data!(world_state, stores, comp, table.id)
             end
         end
 
@@ -1067,12 +1067,12 @@ end
         body_exprs = Expr(:block)
         for i in 1:length(types)
             T = types[i]
-            stor_sym = Symbol("stor", i)
+            cols_sym = Symbol("cols", i)
             col_sym = Symbol("col", i)
             val_expr = :(values.$i)
 
-            push!(body_exprs.args, :($stor_sym = _get_storage(stores, $T)))
-            push!(body_exprs.args, :(@inbounds $col_sym = $stor_sym.data[table_idx]))
+            push!(body_exprs.args, :($cols_sym = _get_component_columns(stores, $T)))
+            push!(body_exprs.args, :(@inbounds $col_sym = $cols_sym[table_idx]))
             push!(body_exprs.args, :(fill!(view($col_sym, indices[1]:indices[2]), $val_expr)))
         end
         push!(exprs, :(
@@ -1156,14 +1156,14 @@ end
     exprs = Expr[]
     push!(exprs, :(entities = view(table.entities, Int(start_idx):Int(end_idx))))
     for i in 1:length(comp_types)
-        stor_sym = Symbol("stor", i)
+        cols_sym = Symbol("cols", i)
         col_sym = Symbol("col", i)
         vec_sym = Symbol("vec", i)
-        push!(exprs, :(@inbounds $stor_sym = _get_storage(stores, $(comp_types[i]))))
-        push!(exprs, :(@inbounds $col_sym = $stor_sym.data[Int(table.id)]))
+        push!(exprs, :(@inbounds $cols_sym = _get_component_columns(stores, $(comp_types[i]))))
+        push!(exprs, :(@inbounds $col_sym = $cols_sym[Int(table.id)]))
 
         if storage_types[i] <: GPUVector
-            push!(exprs, :($vec_sym = view(($col_sym).mem, Int(start_idx):Int(end_idx))))
+            push!(exprs, :($vec_sym = _gpuvector_view($col_sym, Int(start_idx):Int(end_idx))))
         elseif storage_types[i] <: StructArray || storage_types[i] <: GPUStructArray ||
                fieldcount(comp_types[i]) == 0
             push!(exprs, :($vec_sym = view($col_sym, Int(start_idx):Int(end_idx))))

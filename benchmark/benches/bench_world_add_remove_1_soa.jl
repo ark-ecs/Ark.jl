@@ -1,8 +1,10 @@
+using Random
 
 function setup_world_add_remove_1_soa(n_entities::Int)
     world = World(
         Position => Storage{StructArray},
-        Velocity => Storage{StructArray},
+        Velocity => Storage{StructArray};
+        boxed=BOXED,
     )
 
     entities = Vector{Entity}()
@@ -17,6 +19,9 @@ function setup_world_add_remove_1_soa(n_entities::Int)
     for e in entities
         remove_components!(world[e], (Velocity,))
     end
+
+    rng = Xoshiro(42)
+    shuffle!(rng, entities)
 
     return (entities, world)
 end

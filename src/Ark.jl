@@ -1,5 +1,6 @@
 module Ark
 
+using Adapt
 using FieldViews
 using Preferences
 using StaticArrays
@@ -24,6 +25,7 @@ include("entity.jl")
 include("mask.jl")
 include("vec_map.jl")
 include("storage.jl")
+include("erased.jl")
 include("graph.jl")
 include("table.jl")
 include("archetype.jl")

@@ -4,7 +4,7 @@
 
 A filter for components. See function
 [Filter](@ref Filter(::World,::Tuple;::Tuple,::Tuple,::Tuple,::Bool)) for details.
-See also [Query](@ref).
+See also [`Query`](@ref).
 """
 struct Filter{OM,IDS,RO,M,K}
     _filter::_MaskFilter{M,K}
@@ -109,10 +109,10 @@ end
     _check_no_duplicates(rel_types)
     _check_relations(rel_types, relation_types)
 
-    comp_types = union(required_types, optional_types)
-    non_exclude_types = union(comp_types, with_types)
+    comp_types = _union_types(required_types, optional_types)
+    non_exclude_types = _union_types(comp_types, with_types)
 
-    _check_is_subset(rel_types, union(required_types, with_types))
+    _check_is_subset(rel_types, _union_types(required_types, with_types))
 
     exclusive = EX === Val{true}
     if exclusive && !isempty(without_types)
@@ -176,7 +176,7 @@ end
 """
     unregister!(world::World, filter::Filter)
 
-Un-registers a [Filter](@ref).
+Un-registers a [`Filter`](@ref).
 """
 function unregister!(world::World, filter::Filter)
     _check_filter_world(world, filter)

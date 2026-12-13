@@ -1,11 +1,16 @@
+using Random
+
 function setup_world_has_5(n_entities::Int)
-    world = World(Position, Velocity, CompA, CompB, CompC)
+    world = World(Position, Velocity, CompA, CompB, CompC; boxed=BOXED)
 
     entities = Vector{Entity}()
     for i in 1:n_entities
         e = new_entity!(world, (Position(i, i * 2), Velocity(0, 0), CompA(0, 0), CompB(0, 0), CompC(0, 0)))
         push!(entities, e)
     end
+
+    rng = Xoshiro(42)
+    shuffle!(rng, entities)
 
     return (entities, world)
 end

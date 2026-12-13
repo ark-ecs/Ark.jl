@@ -1,8 +1,9 @@
+using Random
 
 function setup_world_add_remove_8(n_entities::Int)
     world = World(Position,
         CompN{1}, CompN{2}, CompN{3}, CompN{4}, CompN{5},
-        CompN{6}, CompN{7}, CompN{8},
+        CompN{6}, CompN{7}, CompN{8}; boxed=BOXED,
     )
 
     entities = Vector{Entity}()
@@ -23,6 +24,9 @@ function setup_world_add_remove_8(n_entities::Int)
                 CompN{5}, CompN{6}, CompN{7}, CompN{8}),
         )
     end
+
+    rng = Xoshiro(42)
+    shuffle!(rng, entities)
 
     return (entities, world)
 end

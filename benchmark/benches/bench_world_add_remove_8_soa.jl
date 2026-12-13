@@ -1,3 +1,4 @@
+using Random
 
 function setup_world_add_remove_8_soa(n_entities::Int)
     world = World(
@@ -9,7 +10,8 @@ function setup_world_add_remove_8_soa(n_entities::Int)
         CompN{5} => Storage{StructArray},
         CompN{6} => Storage{StructArray},
         CompN{7} => Storage{StructArray},
-        CompN{8} => Storage{StructArray},
+        CompN{8} => Storage{StructArray};
+        boxed=BOXED,
     )
 
     entities = Vector{Entity}()
@@ -30,6 +32,9 @@ function setup_world_add_remove_8_soa(n_entities::Int)
                 CompN{5}, CompN{6}, CompN{7}, CompN{8}),
         )
     end
+
+    rng = Xoshiro(42)
+    shuffle!(rng, entities)
 
     return (entities, world)
 end
