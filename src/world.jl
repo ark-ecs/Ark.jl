@@ -2199,8 +2199,8 @@ end
     _check_is_subset(rel_types, add_types)
 
     CS = _schema_storage_types(Storage)
-    add_ids = tuple(Int[_component_index(CS, T) for T in add_types]...)
-    rem_ids = tuple(Int[_component_index(CS, T) for T in rem_types]...)
+    add_ids = tuple(sort!(Int[_component_index(CS, T) for T in add_types])...)
+    rem_ids = tuple(sort!(Int[_component_index(CS, T) for T in rem_types])...)
     rel_ids = tuple(Int[_component_index(CS, T) for T in rel_types]...)
 
     num_ids = length(add_ids) + length(rem_ids)
@@ -2619,8 +2619,8 @@ end
     push!(exprs, :(_check_locked(world_state)))
 
     CS = _schema_storage_types(Storage)
-    add_ids = tuple(Int[_component_index(CS, T) for T in add_types]...)
-    rem_ids = tuple(Int[_component_index(CS, T) for T in rem_types]...)
+    add_ids = tuple(sort!(Int[_component_index(CS, T) for T in add_types])...)
+    rem_ids = tuple(sort!(Int[_component_index(CS, T) for T in rem_types])...)
     rel_ids = tuple(Int[_component_index(CS, T) for T in rel_types]...)
 
     num_ids = length(add_ids) + length(rem_ids)
