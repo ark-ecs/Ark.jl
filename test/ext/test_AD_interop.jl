@@ -151,6 +151,9 @@ using ReverseDiff
                 @time ratios = gradient_ratios(backend)
                 @test 0.99 < ratios.alpha < 1.01
                 @test 0.99 < ratios.beta < 1.01
+                # Mooncake finishes some deferred compilation during its second run
+                # so warm up once more before timing
+                gradient_ratios(backend)
                 println("Gradient RunTime with $name")
                 @time ratios = gradient_ratios(backend)
             end

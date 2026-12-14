@@ -45,7 +45,7 @@ include("batch_ops.jl")
 include("handle.jl")
 include("unchecked.jl")
 include("command_buffer.jl")
-!_is_testing() && include("precompile.jl")
+_DEBUG != "true" && include("precompile.jl")
 
 #include("docs.jl") # doctest setup
 
