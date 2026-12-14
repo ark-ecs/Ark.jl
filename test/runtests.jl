@@ -3,6 +3,8 @@ using Pkg
 using Preferences
 using Test
 
+set_preferences!("Ark", "DEBUG" => "true")
+
 const RUN_JET = "CI" in keys(ENV) && VERSION >= v"1.12.0" && isempty(VERSION.prerelease)
 @static if RUN_JET
     Pkg.add("JET")

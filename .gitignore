@@ -16,6 +16,8 @@
 /demos/Manifest*.toml
 /test/Manifest*.toml
 /test/ext/Manifest*.toml
+/test/LocalPreferences.toml
+/test/ext/LocalPreferences.toml
 /docs/build/
 src/tmp_ark/
 statprof/
