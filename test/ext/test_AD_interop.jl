@@ -28,7 +28,7 @@ include(joinpath(@__DIR__, "ad_models.jl"))
     only_pairs = String[s for s in split(get(ENV, "ARK_AD_PAIRS", ""), ',') if !isempty(strip(s))]
     function wanted(feat::Symbol, name::Symbol)
         isempty(only_pairs) && return true
-        fname, bname = String(feat), String(name)   # ARK_AD_PAIRS is the one string-typed interface
+        fname, bname = String(feat), String(name)
         return any(only_pairs) do p
             occursin('|', p) ? (p == "$fname|$bname") : (p == fname || p == bname)
         end
