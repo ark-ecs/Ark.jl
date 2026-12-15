@@ -14,33 +14,33 @@ using PolyesterForwardDiff
 using Random
 using ReverseDiff
 
-struct BPos{T <: Number}
+struct BPos{T<:Number}
     x::T
     y::T
 end
 
-struct BVel{T <: Number}
+struct BVel{T<:Number}
     dx::T
     dy::T
 end
 
 struct BChildOf end
 
-struct EPos{T <: Number}
+struct EPos{T<:Number}
     x::T
     y::T
 end
-struct EVel{T <: Number}
+struct EVel{T<:Number}
     dx::T
     dy::T
 end
-struct Joint{T <: Number}
+struct Joint{T<:Number}
     s::T
 end
-struct ENumRes{T <: Number}
+struct ENumRes{T<:Number}
     a::T
 end
-mutable struct EMut{T <: Number}
+mutable struct EMut{T<:Number}
     x::T
     y::T
 end
@@ -63,7 +63,7 @@ function ratios(f, backend)
     return ra, rb
 end
 
-function run_base_packed_read(args::AbstractVector{T}) where {T <: Number}
+function run_base_packed_read(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, BVel{T}, Relation{BChildOf})
     entities = Entity[]
@@ -80,7 +80,7 @@ function run_base_packed_read(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_base_packed_write(args::AbstractVector{T}) where {T <: Number}
+function run_base_packed_write(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, BVel{T})
     for i in 1:20
@@ -104,7 +104,7 @@ function run_base_packed_write(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_base_setindex(args::AbstractVector{T}) where {T <: Number}
+function run_base_setindex(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, BVel{T})
     entities = Entity[]
@@ -125,7 +125,7 @@ function run_base_setindex(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_base_add_components(args::AbstractVector{T}) where {T <: Number}
+function run_base_add_components(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, BVel{T})
     entities = Entity[]
@@ -144,7 +144,7 @@ function run_base_add_components(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_base_has_components(args::AbstractVector{T}) where {T <: Number}
+function run_base_has_components(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, BVel{T})
     entities = Entity[]
@@ -168,7 +168,7 @@ function run_base_has_components(args::AbstractVector{T}) where {T <: Number}
     return total[]
 end
 
-function run_base_copy_entity(args::AbstractVector{T}) where {T <: Number}
+function run_base_copy_entity(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, BVel{T})
     entities = Entity[]
@@ -176,7 +176,7 @@ function run_base_copy_entity(args::AbstractVector{T}) where {T <: Number}
         push!(entities, new_entity!(world, (BPos{T}(T(i) * alpha, T(i) * beta), BVel{T}(one(T), one(T)))))
     end
     for e in entities
-        ce = copy_entity!(world, e; remove = (BVel{T},))
+        ce = copy_entity!(world, e; remove=(BVel{T},))
         add_components!(world, ce, (BVel{T}(one(T) + beta, one(T) + alpha),))
         cpos, cvel = get_components(world, ce, (BPos{T}, BVel{T}))
         set_components!(world, ce, (BPos{T}(cpos.x + cvel.dx, cpos.y + cvel.dy),))
@@ -190,7 +190,7 @@ function run_base_copy_entity(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_base_relations(args::AbstractVector{T}) where {T <: Number}
+function run_base_relations(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, Relation{BChildOf})
     relation_total = Ref(zero(alpha + beta))
@@ -225,7 +225,7 @@ function run_base_relations(args::AbstractVector{T}) where {T <: Number}
     return relation_total[]
 end
 
-function run_base_observers(args::AbstractVector{T}) where {T <: Number}
+function run_base_observers(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, Relation{BChildOf})
     added_relations = 0
@@ -262,7 +262,7 @@ function run_base_observers(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_base_ref_accum(args::AbstractVector{T}) where {T <: Number}
+function run_base_ref_accum(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T})
     accum_total = Ref(zero(alpha + beta))
@@ -280,7 +280,7 @@ function run_base_ref_accum(args::AbstractVector{T}) where {T <: Number}
     return accum_total[]
 end
 
-function run_create_read_interleave(args::AbstractVector{T}) where {T <: Number}
+function run_create_read_interleave(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T})
     total = zero(alpha + beta)
@@ -292,7 +292,7 @@ function run_create_read_interleave(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_query_read_interleave(args::AbstractVector{T}) where {T <: Number}
+function run_query_read_interleave(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T})
     total = zero(alpha + beta)
@@ -307,7 +307,7 @@ function run_query_read_interleave(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_string_relation(args::AbstractVector{T}) where {T <: Number}
+function run_string_relation(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, Relation{BChildOf}, Relation{BTag})
     p1 = new_entity!(world, (BPos{T}(alpha, beta),))
@@ -326,7 +326,7 @@ function run_string_relation(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_string_component(args::AbstractVector{T}) where {T <: Number}
+function run_string_component(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, BName)
     for i in 1:20
@@ -341,7 +341,7 @@ function run_string_component(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_relation_readback(args::AbstractVector{T}) where {T <: Number}
+function run_relation_readback(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(BPos{T}, Relation{BChildOf}, Relation{Joint{T}})
     p1 = new_entity!(world, (BPos{T}(alpha, beta),))
@@ -358,7 +358,7 @@ function run_relation_readback(args::AbstractVector{T}) where {T <: Number}
     return total + pos3.y * alpha
 end
 
-function run_structarray(args::AbstractVector{T}) where {T <: Number}
+function run_structarray(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T} => Storage{StructArray}, EVel{T})
     for i in 1:20
@@ -374,9 +374,9 @@ function run_structarray(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_boxed(args::AbstractVector{T}) where {T <: Number}
+function run_boxed(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
-    world = World(EPos{T}, EVel{T}; boxed = true)
+    world = World(EPos{T}, EVel{T}; boxed=true)
     PT = EPos{T}
     entities = Entity[]
     for i in 1:20
@@ -391,7 +391,7 @@ function run_boxed(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_batch_ctor(args::AbstractVector{T}) where {T <: Number}
+function run_batch_ctor(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T}, EVel{T})
     new_entities!(world, 50, (EPos{T}, EVel{T})) do (entities, positions, velocities)
@@ -409,7 +409,7 @@ function run_batch_ctor(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_resources(args::AbstractVector{T}) where {T <: Number}
+function run_resources(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T})
     add_resource!(world, ENumRes{T}(alpha))
@@ -422,7 +422,7 @@ function run_resources(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_stateful_relation(args::AbstractVector{T}) where {T <: Number}
+function run_stateful_relation(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T}, Relation{Joint{T}})
     p1 = new_entity!(world, (EPos{T}(one(T), one(T)),))
@@ -437,13 +437,13 @@ function run_stateful_relation(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_sort(args::AbstractVector{T}) where {T <: Number}
+function run_sort(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T}, EVel{T})
     for i in 1:30
         new_entity!(world, (EPos{T}(T(i) * alpha, T(i) * beta), EVel{T}(one(T), one(T))))
     end
-    sort_entities!(world, Filter(world, (EPos{T},)); rev = true)
+    sort_entities!(world, Filter(world, (EPos{T},)); rev=true)
     total = zero(alpha)
     for (entities, positions) in Query(world, (EPos{T},))
         @inbounds for p in positions
@@ -453,7 +453,7 @@ function run_sort(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_shuffle(args::AbstractVector{T}) where {T <: Number}
+function run_shuffle(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     rng = Random.Xoshiro(1234)
     world = World(EPos{T}, EVel{T})
@@ -470,13 +470,13 @@ function run_shuffle(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_partition(args::AbstractVector{T}) where {T <: Number}
+function run_partition(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T})
     for i in 1:20
         new_entity!(world, (EPos{T}(T(i) * alpha, T(i) * beta),))
     end
-    partition_entities!(world, Filter(world, (EPos{T},)); pred = e -> iseven(e._id))
+    partition_entities!(world, Filter(world, (EPos{T},)); pred=e -> iseven(e._id))
     total = zero(alpha)
     for (entities, positions) in Query(world, (EPos{T},))
         @inbounds for p in positions
@@ -486,7 +486,7 @@ function run_partition(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_const_column(args::AbstractVector{T}) where {T <: Number}
+function run_const_column(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T})
     for i in 1:20
@@ -501,7 +501,7 @@ function run_const_column(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_masked_query(args::AbstractVector{T}) where {T <: Number}
+function run_masked_query(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T}, EVel{T}, Joint{T})
     for i in 1:20
@@ -512,7 +512,7 @@ function run_masked_query(args::AbstractVector{T}) where {T <: Number}
         end
     end
     total = zero(alpha)
-    filter = Filter(world, (EPos{T}, Joint{T}); without = (EVel{T},))
+    filter = Filter(world, (EPos{T}, Joint{T}); without=(EVel{T},))
     for (entities, positions, joints) in Query(world, filter)
         @inbounds for i in eachindex(entities)
             total += positions[i].x + joints[i].s
@@ -521,7 +521,7 @@ function run_masked_query(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_exchange(args::AbstractVector{T}) where {T <: Number}
+function run_exchange(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T}, EVel{T}, Joint{T})
     entities = Entity[]
@@ -529,7 +529,7 @@ function run_exchange(args::AbstractVector{T}) where {T <: Number}
         push!(entities, new_entity!(world, (EPos{T}(T(i) * alpha, T(i) * beta), EVel{T}(one(T), one(T)))))
     end
     for e in entities
-        exchange_components!(world, e; add = (Joint{T}(alpha * beta),), remove = (EVel{T},))
+        exchange_components!(world, e; add=(Joint{T}(alpha * beta),), remove=(EVel{T},))
     end
     total = zero(alpha)
     for (ents, positions, joints) in Query(world, (EPos{T}, Joint{T}))
@@ -540,7 +540,7 @@ function run_exchange(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_command_buffer(args::AbstractVector{T}) where {T <: Number}
+function run_command_buffer(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T}, EVel{T})
     buf = CommandBuffer(world, (NewEntityCommand((EPos{T}, EVel{T})), SetComponentsCommand((EPos{T},))))
@@ -561,7 +561,7 @@ function run_command_buffer(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_custom_event(args::AbstractVector{T}) where {T <: Number}
+function run_custom_event(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     registry = EventRegistry()
     OnUpdate = new_event_type!(registry, :OnUpdateExt)
@@ -582,7 +582,7 @@ function run_custom_event(args::AbstractVector{T}) where {T <: Number}
     return acc[]
 end
 
-function run_gpu_cpu(args::AbstractVector{T}) where {T <: Number}
+function run_gpu_cpu(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T} => Storage{GPUStructArray{:CPU}}, EVel{T} => Storage{GPUVector{:CPU}})
     for i in 1:20
@@ -598,9 +598,9 @@ function run_gpu_cpu(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_mutable_component(args::AbstractVector{T}) where {T <: Number}
+function run_mutable_component(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
-    world = World(EMut{T}; allow_mutable = true)
+    world = World(EMut{T}; allow_mutable=true)
     entities = Entity[]
     for i in 1:20
         push!(entities, new_entity!(world, (EMut{T}(T(i) * alpha, T(i) * beta),)))
@@ -620,7 +620,7 @@ function run_mutable_component(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_query_getcomp(args::AbstractVector{T}) where {T <: Number}
+function run_query_getcomp(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T}, EVel{T})
     e1 = new_entity!(world, (EPos{T}(alpha, beta), EVel{T}(one(T), one(T))))
@@ -632,7 +632,7 @@ function run_query_getcomp(args::AbstractVector{T}) where {T <: Number}
     return p1.x + v1.dx + p2.y
 end
 
-function run_optional_columns(args::AbstractVector{T}) where {T <: Number}
+function run_optional_columns(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T}, Joint{T})
     for i in 1:10
@@ -642,7 +642,7 @@ function run_optional_columns(args::AbstractVector{T}) where {T <: Number}
         new_entity!(world, (EPos{T}(T(i) * alpha, T(i) * beta), Joint{T}(alpha * T(i))))
     end
     total = zero(alpha)
-    for (entities, positions, joints) in Query(world, (EPos{T},); optional = (Joint{T},))
+    for (entities, positions, joints) in Query(world, (EPos{T},); optional=(Joint{T},))
         @inbounds for i in eachindex(entities)
             total += positions[i].x + positions[i].y
             if joints !== nothing && !isnothing(joints[i])
@@ -653,7 +653,7 @@ function run_optional_columns(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_handle_relation(args::AbstractVector{T}) where {T <: Number}
+function run_handle_relation(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T}, Relation{Joint{T}})
     p1 = new_entity!(world, (EPos{T}(alpha, beta),))
@@ -665,7 +665,7 @@ function run_handle_relation(args::AbstractVector{T}) where {T <: Number}
     return tp.x + tp.y
 end
 
-function run_relation_query(args::AbstractVector{T}) where {T <: Number}
+function run_relation_query(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T}, Relation{BChildOf})
     p = new_entity!(world, (EPos{T}(alpha, beta),))
@@ -681,7 +681,7 @@ function run_relation_query(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 
-function run_reset(args::AbstractVector{T}) where {T <: Number}
+function run_reset(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
     world = World(EPos{T})
     for i in 1:30
@@ -700,51 +700,51 @@ function run_reset(args::AbstractVector{T}) where {T <: Number}
     return total
 end
 FEATURE_MODELS = (
-    BasePackedRead = run_base_packed_read,
-    BasePackedWrite = run_base_packed_write,
-    BaseSetIndex = run_base_setindex,
-    BaseAddComp = run_base_add_components,
-    BaseHasComp = run_base_has_components,
-    BaseCopyEntity = run_base_copy_entity,
-    BaseRelations = run_base_relations,
-    BaseObservers = run_base_observers,
-    BaseRefAccum = run_base_ref_accum,
-    CreateReadInterleave = run_create_read_interleave,
-    QueryReadInterleave = run_query_read_interleave,
-    StrRelation = run_string_relation,
-    StrComponent = run_string_component,
-    RelationReadback = run_relation_readback,
-    StructArray = run_structarray,
-    Boxed = run_boxed,
-    BatchCtor = run_batch_ctor,
-    Resources = run_resources,
-    StatefulRelation = run_stateful_relation,
-    Sort = run_sort,
-    Shuffle = run_shuffle,
-    Partition = run_partition,
-    ConstColumn = run_const_column,
-    MaskedQuery = run_masked_query,
-    Exchange = run_exchange,
-    CommandBuffer = run_command_buffer,
-    CustomEvent = run_custom_event,
-    GpuOnCpu = run_gpu_cpu,
-    MutableComponent = run_mutable_component,
-    QueryGetComp = run_query_getcomp,
-    OptionalColumns = run_optional_columns,
-    HandleRelation = run_handle_relation,
-    RelationQuery = run_relation_query,
-    Reset = run_reset,
+    BasePackedRead=run_base_packed_read,
+    BasePackedWrite=run_base_packed_write,
+    BaseSetIndex=run_base_setindex,
+    BaseAddComp=run_base_add_components,
+    BaseHasComp=run_base_has_components,
+    BaseCopyEntity=run_base_copy_entity,
+    BaseRelations=run_base_relations,
+    BaseObservers=run_base_observers,
+    BaseRefAccum=run_base_ref_accum,
+    CreateReadInterleave=run_create_read_interleave,
+    QueryReadInterleave=run_query_read_interleave,
+    StrRelation=run_string_relation,
+    StrComponent=run_string_component,
+    RelationReadback=run_relation_readback,
+    StructArray=run_structarray,
+    Boxed=run_boxed,
+    BatchCtor=run_batch_ctor,
+    Resources=run_resources,
+    StatefulRelation=run_stateful_relation,
+    Sort=run_sort,
+    Shuffle=run_shuffle,
+    Partition=run_partition,
+    ConstColumn=run_const_column,
+    MaskedQuery=run_masked_query,
+    Exchange=run_exchange,
+    CommandBuffer=run_command_buffer,
+    CustomEvent=run_custom_event,
+    GpuOnCpu=run_gpu_cpu,
+    MutableComponent=run_mutable_component,
+    QueryGetComp=run_query_getcomp,
+    OptionalColumns=run_optional_columns,
+    HandleRelation=run_handle_relation,
+    RelationQuery=run_relation_query,
+    Reset=run_reset,
 )
 
 BACKENDS = (
-    FiniteDiff = AutoFiniteDiff(),
+    FiniteDiff  = AutoFiniteDiff(),
     ForwardDiff = AutoForwardDiff(),
     ReverseDiff = AutoReverseDiff(),
-    Mooncake = AutoMooncake(),
-    GTPSA = AutoGTPSA(),
-    Polyester = AutoPolyesterForwardDiff(),
-    EnzymeRev = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Reverse)),
-    EnzymeFwd = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Forward)),
+    Mooncake    = AutoMooncake(),
+    GTPSA       = AutoGTPSA(),
+    Polyester   = AutoPolyesterForwardDiff(),
+    EnzymeRev   = AutoEnzyme(mode=Enzyme.set_runtime_activity(Enzyme.Reverse)),
+    EnzymeFwd   = AutoEnzyme(mode=Enzyme.set_runtime_activity(Enzyme.Forward)),
 )
 
 function ark_ad_report_pair(feat::Symbol, name::Symbol)
