@@ -34,4 +34,4 @@ jobs:
     - name: Instantiate dependencies
       run: julia --project=./test/ext/ -e 'using Pkg; Pkg.instantiate()'
     - name: Run tests
-      run: julia --project=./test/ext/ ./test/ext/runtests.jl
+      run: julia -t2 --project=./test/ext/ ./test/ext/runtests.jl
