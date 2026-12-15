@@ -9,7 +9,7 @@ on:
 
 jobs:
   test:
-    name: Tests (autodiff)
+    name: Tests (autodiff, ${{ matrix.shard }})
     runs-on: ubuntu-latest
     permissions: # required for caching
       actions: write
@@ -17,8 +17,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version:
-          - '1'
+        include:
+          - version: '1'
+            shard: EnzymeRev
+            pairs: EnzymeRev
+          - version: '1'
+            shard: EnzymeFwd
+            pairs: EnzymeFwd
+          - version: '1'
+            shard: Mooncake
+            pairs: Mooncake
+          - version: '1'
+            shard: dual-numbers
+            pairs: FiniteDiff,ForwardDiff,ReverseDiff,GTPSA,Polyester
+    env:
+      ARK_AD_PAIRS: ${{ matrix.pairs }}
     steps:
     - name: Cancel ongoing test runs for previous commits
       uses: styfle/cancel-workflow-action@0.13.1
@@ -33,5 +46,7 @@ jobs:
         project-file: './test/ext/Project.toml'
     - name: Instantiate dependencies
       run: julia --project=./test/ext/ -e 'using Pkg; Pkg.instantiate()'
-    - name: Run tests
+    - name: Show AD toolchain versions
+      run: julia --project=./test/ext/ -e 'using Pkg; Pkg.status()'
+    - name: Run tests (ARK_AD_PAIRS=${{ matrix.pairs }})
       run: julia --project=./test/ext/ ./test/ext/runtests.jl
