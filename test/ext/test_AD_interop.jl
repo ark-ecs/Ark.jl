@@ -923,7 +923,7 @@ end
 
     for (name, backend) in BACKENDS
         @testset "$name" begin
-            for (feat, f) in FEATURE_MODELS
+            Threads.@threads for (feat, f) in FEATURE_MODELS
                 wanted(feat, name) || continue
                 if is_child
                     # child mode: execute this one pair and report, never touching the tier logic
