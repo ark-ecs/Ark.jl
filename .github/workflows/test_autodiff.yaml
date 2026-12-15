@@ -16,20 +16,20 @@ jobs:
       contents: read
     timeout-minutes: 45
     strategy:
-      # A shard failing should not cancel the others: each one is a different backend, and the
-      # point of this workflow is to tell them apart.
       fail-fast: false
       matrix:
-        version:
-          - '1'
         include:
-          - shard: EnzymeRev
+          - version: '1'
+            shard: EnzymeRev
             pairs: EnzymeRev
-          - shard: EnzymeFwd
+          - version: '1'
+            shard: EnzymeFwd
             pairs: EnzymeFwd
-          - shard: Mooncake
+          - version: '1'
+            shard: Mooncake
             pairs: Mooncake
-          - shard: dual-numbers
+          - version: '1'
+            shard: dual-numbers
             pairs: FiniteDiff,ForwardDiff,ReverseDiff,GTPSA,Polyester
     env:
       ARK_AD_PAIRS: ${{ matrix.pairs }}
