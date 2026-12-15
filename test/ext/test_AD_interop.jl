@@ -415,7 +415,7 @@ end
     #     entity's component is read again. Enzyme FORWARD returns a silently wrong gradient here
     #     ([3.6,3.6] instead of [1,1]) while Enzyme reverse and every other backend are correct.
     #     Either structural change alone is enough (deleting `set_relations!` still gives a wrong
-    #     answer, and so does deleting `remove_entity!`), and a numeric relation payload behaves
+    #     answer, and soA does deleting `remove_entity!`), and a numeric relation payload behaves
     #     exactly like a `String` one -- Enzyme forward mis-books the row move itself.
     function run_relation_readback(args::AbstractVector{T}) where {T <: Number}
         alpha, beta = args
@@ -884,13 +884,28 @@ end
 
     # ---- Optional subset filter + child mode -----------------------------------------------
     #
-    # ARK_AD_PAIRS="Model|Backend,..." restricts the run to those pairs (useful: a full pass costs
-    # ~20 min and several GB). ARK_AD_CHILD=1 turns this process into a worker for the ABORT tier: it
-    # executes exactly the filtered pair, prints `ARK_AD_CHILD_RESULT <pair> <verdict>` and exits, so
-    # a segfault kills only the child.
+    # ARK_AD_PAIRS restricts what this process runs (a full pass costs ~20 min and several GB).
+    # Comma-separated entries, each one of:
+    #   "Model|Backend"  one pair          e.g. StrRelation|EnzymeFwd
+    #   "Model"          that model on every backend
+    #   "Backend"        that backend for every model  -> this is what the CI matrix uses to shard
+    #                    the suite into one *process* per column (see the note below).
+    # Sharding is done with processes rather than `Threads.@threads` on either loop on purpose: the
+    # cost here is a chain of single-threaded LLVM compilations going through one Enzyme JIT and one
+    # Mooncake rule cache per process, so threading the model loop measured ~1% on the heavy columns
+    # (EnzymeRev 136s -> 133s, Mooncake 197s -> 194s, 8 models / 4 threads, identical gradients)
+    # while separate processes scale near-linearly and cannot corrupt each other's caches.
+    # ARK_AD_CHILD=1 turns this process into a worker for the ABORT tier: it executes exactly the
+    # filtered pair, prints `ARK_AD_CHILD_RESULT <pair> <verdict>` and exits, so a segfault kills
+    # only the child.
     is_child = get(ENV, "ARK_AD_CHILD", "0") == "1"
     only_pairs = String[s for s in split(get(ENV, "ARK_AD_PAIRS", ""), ',') if !isempty(strip(s))]
-    wanted(feat, name) = isempty(only_pairs) || ("$feat|$name" in only_pairs)
+    function wanted(feat, name)
+        isempty(only_pairs) && return true
+        return any(only_pairs) do p
+            occursin('|', p) ? (p == "$feat|$name") : (p == feat || p == name)
+        end
+    end
 
     child_timeout = parse(Int, get(ENV, "ARK_AD_ABORT_TIMEOUT", "1800"))
     script_path = @__FILE__
@@ -923,7 +938,7 @@ end
 
     for (name, backend) in BACKENDS
         @testset "$name" begin
-            Threads.@threads for (feat, f) in FEATURE_MODELS
+            for (feat, f) in FEATURE_MODELS
                 wanted(feat, name) || continue
                 if is_child
                     # child mode: execute this one pair and report, never touching the tier logic
