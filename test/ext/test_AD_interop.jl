@@ -38,7 +38,7 @@ include(joinpath(@__DIR__, "ad_models.jl"))
         timeout_s = parse(Int, get(ENV, "ARK_AD_ABORT_TIMEOUT", "1800"))
         code = "include($(repr(joinpath(@__DIR__, "ad_models.jl")))); ark_ad_report_pair(:$feat, :$name)"
         julia = `$(joinpath(Sys.BINDIR, Base.julia_exename())) --project=$(Base.active_project()) -e $code`
-        out = read(pipeline(ignorestatus(`timeout $timeout_s $julia`), stderr = devnull), String)
+        out = read(pipeline(ignorestatus(`timeout $timeout_s $julia`), stderr=devnull), String)
         return occursin(r"ARK_AD_RESULT \S+ ok\s*$"m, out)
     end
 
@@ -59,7 +59,7 @@ include(joinpath(@__DIR__, "ad_models.jl"))
                     @test_broken begin
                         ra, rb = ratios(f, backend)
                         (0.99 < ra < 1.01) && (0.99 < rb < 1.01)
-                    end                
+                    end
                 else
                     ra, rb = ratios(f, backend)
                     @test 0.99 < ra < 1.01
