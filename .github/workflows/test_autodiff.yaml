@@ -14,7 +14,6 @@ jobs:
     permissions: # required for caching
       actions: write
       contents: read
-    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
