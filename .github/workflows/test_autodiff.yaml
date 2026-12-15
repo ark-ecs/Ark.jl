@@ -9,16 +9,30 @@ on:
 
 jobs:
   test:
-    name: Tests (autodiff)
+    name: Tests (autodiff, ${{ matrix.shard }})
     runs-on: ubuntu-latest
     permissions: # required for caching
       actions: write
       contents: read
+    timeout-minutes: 45
     strategy:
+      # A shard failing should not cancel the others: each one is a different backend, and the
+      # point of this workflow is to tell them apart.
       fail-fast: false
       matrix:
         version:
           - '1'
+        include:
+          - shard: EnzymeRev
+            pairs: EnzymeRev
+          - shard: EnzymeFwd
+            pairs: EnzymeFwd
+          - shard: Mooncake
+            pairs: Mooncake
+          - shard: dual-numbers
+            pairs: FiniteDiff,ForwardDiff,ReverseDiff,GTPSA,Polyester
+    env:
+      ARK_AD_PAIRS: ${{ matrix.pairs }}
     steps:
     - name: Cancel ongoing test runs for previous commits
       uses: styfle/cancel-workflow-action@0.13.1
@@ -33,5 +47,7 @@ jobs:
         project-file: './test/ext/Project.toml'
     - name: Instantiate dependencies
       run: julia --project=./test/ext/ -e 'using Pkg; Pkg.instantiate()'
-    - name: Run tests
-      run: julia -t2 --project=./test/ext/ ./test/ext/runtests.jl
+    - name: Show AD toolchain versions
+      run: julia --project=./test/ext/ -e 'using Pkg; Pkg.status()'
+    - name: Run tests (ARK_AD_PAIRS=${{ matrix.pairs }})
+      run: julia --project=./test/ext/ ./test/ext/runtests.jl
