@@ -14,10 +14,14 @@ include(joinpath(@__DIR__, "ad_models.jl"))
     )
 
     EXPECTED_CRASH = (
-        (:ConstColumn, :ReverseDiff),
-        (:ConstColumn, :GTPSA),
         (:StrComponent, :Mooncake),
     )
+    # ConstColumn with ReverseDiff/GTPSA used to crash here: `Const` gated on `isbitstype(T)`
+    # while `TrackedReal` and `TPS` are mutable by design. `is_readonly_component` now walks the
+    # component's field graph and the ArkReverseDiffInterop / ArkGTPSAInterop extensions attest
+    # those scalars, so the gradient is correct and the pair is an ordinary test.
+    # It requires the extensions to load, i.e. a manifest resolved against the Project.toml that
+    # declares them; `Pkg.instantiate()` in CI does that.
 
     EXPECTED_ABORT = (
         (:CustomEvent, :EnzymeFwd),

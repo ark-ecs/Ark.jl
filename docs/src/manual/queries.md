@@ -320,3 +320,13 @@ end
 
 This annotation can be added to required and optional components in both [`Query`](@ref) 
 and [`Filter`](@ref).
+
+A component is accepted by `Const` only when its type graph attests to immutability: the
+field types reachable from it are walked (to a bounded depth), and raw pointers, mutable
+types, abstract or otherwise uninspectable types make the component inadmissible. `String`
+and `Symbol` are accepted, since their mutability is an implementation detail that exposes
+nothing writable; AD scalars that mutate themselves only as private tape bookkeeping
+(`ReverseDiff.TrackedReal`, `GTPSA.TPS`) are accepted through their package's Ark extension.
+Use [`is_readonly_component`](@ref) to ask whether a type is admitted, and note that `Const`
+is a guardrail against accidental writes, not memory safety: the underlying storage can still
+be reached through the view's fields.

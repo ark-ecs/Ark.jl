@@ -143,6 +143,14 @@ end
             i in eachindex(requested_optional_types) if _is_const_type(requested_optional_types[i])
         ],
     )
+    # Read-only validation, again (the `Const(T)` constructor already did it for the round
+    # form): the curly form `Const{T}` never runs that constructor, so every type about to
+    # get a read-only output column is checked here, at filter build time. It sits inside the
+    # generated body next to the mask computation, and reads the live attestation set, so a
+    # package loaded after a rejected build is honoured rather than permanently rejected.
+    for C in (requested_types..., requested_optional_types...)
+        _is_const_type(C) && _check_readonly_component(_unwrap_const_type(C))
+    end
     output_readonly_mask = _Mask{M}(output_readonly_positions...)
     register = REG === Val{true}
 
