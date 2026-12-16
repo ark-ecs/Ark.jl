@@ -3,17 +3,11 @@ module ArkReverseDiffInterop
 
 using Ark, ReverseDiff
 
-# `ReverseDiff.TrackedReal` mutates itself only as private bookkeeping of the AD
-# tape: a `Const` column of TrackedReal-valued components exposes nothing
-# writable. The attested entry is the *family* (`TrackedReal` is a nested
-# UnionAll): Ark matches it with `<:`, so every user instantiation is covered.
-# Done in `__init__` so the registration re-runs when the cached extension image
-# is loaded into a user process (effects of the module body happen only in the
-# compiling process), and under Ark's lock, which readers of the set hold too.
-function __init__()
-    lock(Ark._READONLY_ATTESTED_LOCK) do
-        push!(Ark._READONLY_ATTESTED, ReverseDiff.TrackedReal)
-    end
-end
+# `ReverseDiff.TrackedReal` mutates itself only as private bookkeeping of the AD tape: a
+# `Const` column of TrackedReal-valued components exposes nothing writable. The signature is
+# the *family* (`TrackedReal` is a nested UnionAll), so every user instantiation matches it,
+# and defining it is all the registration needs: it is part of this module, hence of the
+# cached image, and it is a method, which is the store Ark's admission test reads.
+Ark._is_attested(::Type{<:ReverseDiff.TrackedReal}) = true
 
 end

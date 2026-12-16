@@ -14,8 +14,8 @@ a concrete `DataType` through whose fields no unattested mutable state is reacha
 raw-pointer, mutable, abstract and uninspectable types are rejected, `String` and `Symbol`
 are exempted by Ark (their Julia representation is mutable, `ismutabletype(String) === true`
 on Julia >= 1.10, but nothing reachable from a value is writable), and other types only by
-*attestation*; [`is_readonly_component`](@ref) states the exact rule. Attestation is an entry
-in the unexported `Ark._READONLY_ATTESTED` set, added at load time by the owning package's Ark
+*attestation*; [`is_readonly_component`](@ref) states the exact rule. Attestation is a method of
+the unexported `Ark._is_attested` predicate, added at load time by the owning package's Ark
 extension: `ArkReverseDiffInterop` / `ArkGTPSAInterop` attest the AD scalars
 `ReverseDiff.TrackedReal` / `GTPSA.TPS`, whose mutation is private tape bookkeeping. Attesting
 a type the user can mutate is unsound, and attestation makes admissibility
@@ -59,17 +59,18 @@ and its field types queued (`Union` members are checked at the same depth, a typ
 already walked is a cycle and passes). Everything that is not reached -- deeper
 than the bound, non-concrete, abstract, `UnionAll`, `TypeVar`, or a type whose
 fields cannot be listed -- is denied.
+
+The test runs in two modes, and both are needed. Whether a type qualifies *without* an attestation
+is a property of the type alone, so that walk is declared foldable and Julia answers it while
+compiling: admitting a component then costs nothing at run time, and leaves nothing in the code an
+AD tool differentiates — Mooncake traces the whole build, and cannot trace the walk's allocations.
+A type that an attestation could still save reports `:maybe` there and is walked again, live, so a
+package loaded after a rejected build is honoured.
 """
 function is_readonly_component(@nospecialize(T::Type))::Bool
-    T isa DataType && isconcretetype(T) || return false
-    # Snapshot the exemptions under the lock, then walk without holding it: the set is what is
-    # shared with a package being loaded on another thread, and the walk asks the type system
-    # for field types, which is not something to do while holding a lock an extension's
-    # `__init__` also takes. The snapshot also keeps one check internally consistent.
-    attested = lock(_READONLY_ATTESTED_LOCK) do
-        copy(_READONLY_ATTESTED)
-    end
-    return _is_readonly(T, attested)
+    shape = _readonly_shape(T)
+    shape === :maybe || return shape === :yes
+    return _is_readonly(T, true) === :yes
 end
 
 # `Const(T)` is user-facing; `Const{T}` is built internally after validation.
@@ -83,27 +84,16 @@ end
 # Attestation slice, separable: delete it (plus the two interop extensions and their
 # Project.toml wiring) and the rule is simply value primitives ∪ {String, Symbol} ∪
 # field graph, with `Const` unavailable on ReverseDiff/GTPSA components.
-# Entries are matched with `<:` because they are *families*: `TrackedReal` is a nested
-# `UnionAll` and `TPS{N,T}` takes an order `N` the user picks at run time, so an
-# extension cannot list the instantiations it means to exempt. An attestation therefore
-# claims only that a type's own fields are inert -- an abstract or container type would
-# claim that of everything below it, so extensions must attest leaf types. Pointers stay
-# denied whatever is attested (the pointer test runs first), and nothing can be revoked.
-# Written at package-load time (Julia serializes loading under `Base.require_lock`; this
-# lock additionally orders a late load against a concurrent reader).
-const _READONLY_ATTESTED = Set{Type}()
-const _READONLY_ATTESTED_LOCK = ReentrantLock()
-
-# `String`/`Symbol` are represented mutably yet expose nothing writable through a value,
-# and reflection cannot derive that; every other exemption comes from the set above.
-function _is_exempt(@nospecialize(S::Type), attested)::Bool
-    S === String && return true
-    S === Symbol && return true
-    for A in attested
-        S <: A && return true
-    end
-    return false
-end
+# A claim is a *method* of this predicate rather than an entry in a mutable set: methods are the
+# store Julia can invalidate on, they need no lock, and they match with `<:` -- which is what an
+# extension needs, since `TrackedReal` is a nested `UnionAll` and `TPS{N,T}` takes an order `N`
+# the user picks at run time, so instantiations cannot be listed in advance. A claim covers only
+# the type's own fields: an abstract or container type would claim everything below it, so
+# extensions must attest leaf types. Pointers stay denied whatever is attested (the pointer test
+# runs first), and nothing can be revoked. Claims are consulted in the live walk only: folding an
+# answer that depends on them would be a promise that a later method cannot change it, which is
+# exactly what an attestation does.
+_is_attested(::Type) = false
 
 # How many field levels the walk opens below the component type: one is enough for
 # `EPos{TrackedReal}`, two for a `Tuple{String,Int}` field, and four leaves room for the
@@ -114,12 +104,17 @@ end
 # exhaust its C stack on its own; the bound also limits how much of that the walk requests.)
 const _READONLY_MAX_DEPTH = 4
 
-function _is_readonly(@nospecialize(T::Type), attested)::Bool
+# Three outcomes, because "not admitted" is two different statements: `:no` when the type itself
+# disqualifies it (no exemption can overrule those tests, so they hold in both modes), and `:maybe`
+# in the exemption-free mode when the walk stopped at something opaque -- mutable, primitive, too
+# deep, unlistable -- which is precisely what an attestation answers.
+function _is_readonly(@nospecialize(T::Type), attest::Bool)::Symbol
     # Iterative, level by level (a `Union` does not count as a level: its members are
     # checked at the depth of the union), so the walk never grows the Julia stack.
     seen = Type[]                      # types already accepted for expansion
     level = Type[T]                    # types to check at the current depth
     depth = 0
+    stop = attest ? :no : :maybe       # a denial that the other mode may not agree with
     while !isempty(level)
         next = Type[]                  # field types of this level: one depth down
         i = 0
@@ -130,29 +125,33 @@ function _is_readonly(@nospecialize(T::Type), attested)::Bool
                 push!(level, S.a, S.b)
                 continue
             end
-            (S isa DataType && isconcretetype(S)) || return false
+            (S isa DataType && isconcretetype(S)) || return :no
             # Raw pointers alias writable memory that no field graph can show. `Ptr` is a
             # `UnionAll`, so the family test is `<:`; `Cstring` is pointer-shaped but is
             # not `<: Ptr`, hence the identity test. First test: no exemption admits one.
-            (S <: Ptr || S === Cstring) && return false
-            _is_exempt(S, attested) && continue
-            ismutabletype(S) && return false
+            (S <: Ptr || S === Cstring) && return :no
+            # `String`/`Symbol` are exempted by Ark: represented mutably (`ismutabletype(String)`
+            # is true on Julia >= 1.10) yet exposing nothing writable through a value, which
+            # reflection cannot derive. Attestations are the exemptions that depend on what the
+            # environment has loaded, hence the `attest` guard.
+            (S === String || S === Symbol || (attest && _is_attested(S))) && continue
+            ismutabletype(S) && return stop
             # Primitives are opaque bits: accept only value-carrying ones (`Bool`/numbers
             # via `Number`, `Char`, enums). Bitstype *composites* are not accepted here
             # (`struct P p::Ptr{Float64} end` is bitstype): only the field walk, or an
             # attestation, can admit them.
             if isprimitivetype(S)
-                S <: Union{Number, Char, Enum} || return false
+                S <: Union{Number,Char,Enum} || return stop
                 continue
             end
             # A type reached again is a cycle (`struct N n::Union{N,Nothing} end`): it was
             # accepted on its own merits the first time, so it adds no mutable state here.
             S in seen && continue
-            depth >= _READONLY_MAX_DEPTH && return false
+            depth >= _READONLY_MAX_DEPTH && return stop
             fts = try
                 fieldtypes(S)
             catch
-                return false
+                return stop
             end
             push!(seen, S)
             for ft in fts
@@ -162,7 +161,18 @@ function _is_readonly(@nospecialize(T::Type), attested)::Bool
         level = next
         depth += 1
     end
-    return true
+    return :yes
+end
+
+# The exemption-free walk: same type, same answer, whatever else the process has loaded. That is
+# the property `:foldable` asserts (`:nothrow` because a denial is returned, not raised, and it is
+# what keeps the fold alive with `--check-bounds=no`), so Julia runs the walk once per component
+# type while compiling and put the verdict in the code. An attestation method added afterwards
+# cannot make a *baked* answer wrong, because attested types are the ones that report `:maybe` here
+# and are therefore re-walked live.
+Base.@assume_effects :foldable :nothrow function _readonly_shape(@nospecialize(T::Type))::Symbol
+    T isa DataType && isconcretetype(T) || return :no
+    return _is_readonly(T, false)
 end
 
 function Base.show(io::IO, ::Type{<:Const{T}}) where T

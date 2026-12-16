@@ -144,12 +144,18 @@ end
         ],
     )
     # Read-only validation, again (the `Const(T)` constructor already did it for the round
-    # form): the curly form `Const{T}` never runs that constructor, so every type about to
-    # get a read-only output column is checked here, at filter build time. It sits inside the
-    # generated body next to the mask computation, and reads the live attestation set, so a
-    # package loaded after a rejected build is honoured rather than permanently rejected.
+    # form): the curly form `Const{T}` never runs that constructor, so every type about to get a
+    # read-only output column is checked here, at filter build time. The check is *emitted* into
+    # the generated code instead of being run by the generator, because a generator that throws
+    # gets its failure cached for that signature -- the component would then stay rejected even
+    # after the package attesting it loaded. Emitted, it runs in the caller's world, and since
+    # the component type is a literal there `is_readonly_component` folds: nothing left of it
+    # when the component is admitted, no cost, and no residue for an AD tool to differentiate.
+    readonly_checks = Expr[]
     for C in (requested_types..., requested_optional_types...)
-        _is_const_type(C) && _check_readonly_component(_unwrap_const_type(C))
+        if _is_const_type(C)
+            push!(readonly_checks, :(_check_readonly_component($(_unwrap_const_type(C)))))
+        end
     end
     output_readonly_mask = _Mask{M}(output_readonly_positions...)
     register = REG === Val{true}
@@ -166,6 +172,7 @@ end
         :(_FilterRelations{$K}($(length(rel_ids)), $relation_id_exprs, $relation_target_exprs))
 
     return quote
+        $(readonly_checks...)
         filter_type =
             Filter{$(QuoteNode(optional_mask)),$(QuoteNode(output_ids)),$(QuoteNode(output_readonly_mask)),$M,$K}
         mask_filter = _MaskFilter{$M,$K}(

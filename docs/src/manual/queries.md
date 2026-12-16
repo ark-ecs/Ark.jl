@@ -327,6 +327,8 @@ types, abstract or otherwise uninspectable types make the component inadmissible
 and `Symbol` are accepted, since their mutability is an implementation detail that exposes
 nothing writable; AD scalars that mutate themselves only as private tape bookkeeping
 (`ReverseDiff.TrackedReal`, `GTPSA.TPS`) are accepted through their package's Ark extension.
+Whether a type qualifies without any attestation is a property of the type alone, so Julia
+computes it while compiling: building a query with an admitted `Const` column costs nothing.
 Use [`is_readonly_component`](@ref) to ask whether a type is admitted, and note that `Const`
 is a guardrail against accidental writes, not memory safety: the underlying storage can still
 be reached through the view's fields.
