@@ -63,13 +63,11 @@ function _is_readonly(@nospecialize(T::Type))::Bool
             end
             S in seen && continue
             depth >= _READONLY_MAX_DEPTH && return false
-            fts = try
-                fieldtypes(S)
-            catch
-                return false
-            end
             push!(seen, S)
-            for ft in fts
+            # No guard needed on `fieldtypes`: the node is a concrete `DataType` (tested above), which
+            # Julia answers with its field types, or with `Union{}` where an instantiation is invalid
+            # -- and such a field is denied by that same concreteness test.
+            for ft in fieldtypes(S)
                 push!(next, ft)
             end
         end
