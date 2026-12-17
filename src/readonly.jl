@@ -27,7 +27,7 @@ struct Const{T}
 end
 
 function _check_readonly_component(@nospecialize(T::Type))
-    _readonly_shape(T) || _is_readonly(T, true) ||
+    _is_readonly(T) ||
         throw(ArgumentError("cannot mark $T as Const: not a valid read-only component type"))
     return T
 end
@@ -36,7 +36,10 @@ _is_exception_readonly(::Type) = false
 
 const _READONLY_MAX_DEPTH = 4
 
-function _is_readonly(@nospecialize(T::Type), attest::Bool)::Bool
+function _is_readonly(@nospecialize(T::Type))::Bool
+    # A component column is a concrete `DataType`: a union, an abstract type or an unfilled
+    # `UnionAll` has no field graph to walk, and no read-only view either.
+    (T isa DataType && isconcretetype(T)) || return false
     seen = Type[]
     level = Type[T]
     depth = 0
@@ -52,7 +55,7 @@ function _is_readonly(@nospecialize(T::Type), attest::Bool)::Bool
             end
             (S isa DataType && isconcretetype(S)) || return false
             (S <: Ptr || S === Cstring) && return false
-            (S === String || S === Symbol || (attest && _is_exception_readonly(S))) && continue
+            (S === String || S === Symbol || _is_exception_readonly(S)) && continue
             ismutabletype(S) && return false
             if isprimitivetype(S)
                 S <: Union{Number,Char,Enum} || return false
@@ -74,11 +77,6 @@ function _is_readonly(@nospecialize(T::Type), attest::Bool)::Bool
         depth += 1
     end
     return true
-end
-
-function _readonly_shape(@nospecialize(T::Type))::Bool
-    T isa DataType && isconcretetype(T) || return false
-    return _is_readonly(T, false)
 end
 
 function Base.show(io::IO, ::Type{<:Const{T}}) where T

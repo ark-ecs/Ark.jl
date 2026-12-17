@@ -9,7 +9,7 @@ using Ark, Mooncake
 # Mooncake runs it and stops. Requires Mooncake >= 0.5; on 0.4 this extension loads and does
 # nothing, and `Const` under Mooncake fails as it used to.
 if isdefined(Mooncake, Symbol("@zero_adjoint"))
-    Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(Ark.Const), Type}
+    Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(Ark.Const),Type}
 end
 
 end

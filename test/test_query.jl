@@ -138,7 +138,7 @@ end
         v::Vector{Int64}
     end
 
-    admitted(@nospecialize(T::Type)) = Ark._readonly_shape(T) || Ark._is_readonly(T, true)
+    admitted(@nospecialize(T::Type)) = Ark._is_readonly(T)
 
     @test admitted(StrCarry) == true
     @test admitted(DeepCarry) == true
