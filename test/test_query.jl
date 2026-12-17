@@ -170,6 +170,8 @@ end
     N5 = Tuple{Float64,N4}
     @test admitted(N4) == true
     @test admitted(N5) == false
+
+    @test Ark._is_exception_readonly(Int) == false
 end
 
 @testset "Query from filter preserves requested column order" begin
