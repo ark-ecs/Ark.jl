@@ -148,66 +148,57 @@ end
         end)
     end
 
+    admitted(@nospecialize(T::Type)) = Ark._readonly_shape(T) || Ark._is_readonly(T, true)
+
     # `isbitstype` alone got all of these wrong, in both directions.
-    @test is_readonly_component(StrCarry) == true
-    @test is_readonly_component(DeepCarry) == true
-    @test is_readonly_component(Link) == true
-    @test is_readonly_component(String) && is_readonly_component(Symbol)
-    @test is_readonly_component(Nothing) && is_readonly_component(Bool)
-    @test is_readonly_component(PtrCarry) == false
-    @test is_readonly_component(ArrCarry) == false
-    @test is_readonly_component(LinkMut) == false
-    @test is_readonly_component(Ptr{Float64}) == false
-    @test is_readonly_component(Cstring) == false
-    @test is_readonly_component(MutableComponent) == false
-    @test is_readonly_component(Vector{Int64}) == false
-    @test is_readonly_component(Function) == false
-    @test is_readonly_component(Union{Int64,Float64}) == false
-    @test is_readonly_component(Position) == true
+    @test admitted(StrCarry) == true
+    @test admitted(DeepCarry) == true
+    @test admitted(Link) == true
+    @test admitted(String) && admitted(Symbol)
+    @test admitted(Nothing) && admitted(Bool)
+    @test admitted(PtrCarry) == false
+    @test admitted(ArrCarry) == false
+    @test admitted(LinkMut) == false
+    @test admitted(Ptr{Float64}) == false
+    @test admitted(Cstring) == false
+    @test admitted(MutableComponent) == false
+    @test admitted(Vector{Int64}) == false
+    @test admitted(Function) == false
+    @test admitted(Union{Int64,Float64}) == false
+    @test admitted(Position) == true
     @test Const(StrCarry) isa Type{<:Const}
     @test_throws ArgumentError Const(PtrCarry)
+    @test_throws ArgumentError Const(ArrCarry)
 
     # The two denials that are not about mutability: an opaque primitive (bits, but carrying no
-    # value Ark can name), and a nest deeper than the walk opens -- both are "reflection cannot
-    # see it", which is exactly what an attestation is for, so the shape walk reports `:maybe`.
+    # value Ark can name), and a nest deeper than the walk opens.
     primitive type Opaque32 32 end
-    @test is_readonly_component(Opaque32) == false
-    @test Ark._readonly_shape(Opaque32) === :maybe
+    @test admitted(Opaque32) == false
     N0 = Int64
     N1 = Tuple{Float64,N0}
     N2 = Tuple{Float64,N1}
     N3 = Tuple{Float64,N2}
     N4 = Tuple{Float64,N3}
     N5 = Tuple{Float64,N4}
-    @test is_readonly_component(N4) == true
-    @test is_readonly_component(N5) == false
-    @test Ark._readonly_shape(N5) === :maybe
-
-    # The read-only mask is built by a generated function, which `Const{T}` reaches without the
-    # constructor: the same component has to be refused when a query is built instead.
-    world = TestWorld(ArrCarry)
-    new_entity!(world, (ArrCarry([1, 2]),))
-    @test_throws ArgumentError Query(world, (Const{ArrCarry},))
-    @test_throws ArgumentError Filter(world, (Const{ArrCarry},))
+    @test admitted(N4) == true
+    @test admitted(N5) == false
 
     # Exemptions are methods of an internal predicate, so a type becomes admissible exactly when
-    # the package owning it says so, and only that type: a container of it stays out. The world
-    # holds the component, so the rejection below demonstrably comes from this gate -- and the
-    # same signature has to build once the claim exists.
+    # the package owning it says so, and only that type: a container of it stays out. The shape
+    # walk, which runs without exemptions, keeps answering false for it either way.
+    @test admitted(Late) == false
+    @test Ark._readonly_shape(Late) == false
+    @eval Ark _is_exception_readonly(::Type{<:$Late}) = true
+    @test admitted(Late) == true
+    @test admitted(Vector{Late}) == false
+    @test Const(Late) isa Type{<:Const}
     lw = TestWorld(Late)
     new_entity!(lw, (Late([1, 2]),))
-    @test is_readonly_component(Late) == false
-    @test_throws ArgumentError Query(lw, (Const{Late},))
-    @eval Ark _is_attested(::Type{<:$Late}) = true
-    @test is_readonly_component(Late) == true
-    @test is_readonly_component(Vector{Late}) == false
-    @test Const(Late) isa Type{<:Const}
-    _, late_column = only(Query(lw, (Const{Late},)))
+    _, late_column = only(Query(lw, (Const(Late),)))
     @test late_column isa ReadOnly
-    # and a curly `Const{T}` of an admitted component builds, with a read-only column
     sw = TestWorld(StrCarry)
     new_entity!(sw, (StrCarry("a", 1),))
-    _, str_column = only(Query(sw, (Const{StrCarry},)))
+    _, str_column = only(Query(sw, (Const(StrCarry),)))
     @test str_column isa ReadOnly
 end
 

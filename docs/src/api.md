@@ -84,7 +84,6 @@ close!(::Query)
 Filter
 Filter(::World,::Tuple;::Tuple,::Tuple,::Tuple,::Bool)
 Const
-is_readonly_component
 unregister!(::World, ::Filter)
 count_tables
 count_entities
