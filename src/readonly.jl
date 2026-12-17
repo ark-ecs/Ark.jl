@@ -32,7 +32,9 @@ function _check_readonly_component(@nospecialize(T::Type))
     return T
 end
 
-_is_exception_readonly(::Type) = false
+function _is_exception_readonly(::Type)
+    return false
+end
 
 const _READONLY_MAX_DEPTH = 4
 
