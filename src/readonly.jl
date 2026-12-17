@@ -7,7 +7,9 @@ Marks component `T` as read-only in a [`Query`](@ref) or [`Filter`](@ref).
 Queries and filters still match entities by the underlying component type `T`,
 but the returned component column is a read-only view.
 
-# Example
+`Const` is an aliasing hint and a guardrail against accidental writes, not
+memory safety: a determined user can still reach the live storage through
+internals.
 
 ```julia
 for (_, positions, velocities) in Query(world, (Const(Position), Velocity))
@@ -18,12 +20,58 @@ end
 ```
 """
 struct Const{T}
-    function Const(::Type{T}) where T
-        if !isbitstype(T)
-            return throw(ArgumentError("A component can be marked constant only if immutable."))
-        end
+    function Const(::Type{T}) where {T}
+        _check_readonly_component(T)
         return Const{T}
     end
+end
+
+function _check_readonly_component(@nospecialize(T::Type))
+    _is_readonly(T) ||
+        throw(ArgumentError("cannot mark $T as Const: not a valid read-only component type"))
+    return T
+end
+
+function _is_exception_readonly(::Type)
+    return false
+end
+
+const _READONLY_MAX_DEPTH = 4
+
+function _is_readonly(@nospecialize(T::Type))::Bool
+    (T isa DataType && isconcretetype(T)) || return false
+    seen = Type[]
+    level = Type[T]
+    depth = 0
+    while !isempty(level)
+        next = Type[]
+        i = 0
+        while i < length(level)
+            i += 1
+            S = level[i]
+            if S isa Union
+                push!(level, S.a, S.b)
+                continue
+            end
+            (S isa DataType && isconcretetype(S)) || return false
+            (S <: Ptr || S === Cstring) && return false
+            (S === String || S === Symbol || _is_exception_readonly(S)) && continue
+            ismutabletype(S) && return false
+            if isprimitivetype(S)
+                S <: Union{Number,Char,Enum} || return false
+                continue
+            end
+            S in seen && continue
+            depth >= _READONLY_MAX_DEPTH && return false
+            push!(seen, S)
+            for ft in fieldtypes(S)
+                push!(next, ft)
+            end
+        end
+        level = next
+        depth += 1
+    end
+    return true
 end
 
 function Base.show(io::IO, ::Type{<:Const{T}}) where T

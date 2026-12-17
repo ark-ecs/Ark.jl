@@ -14,8 +14,6 @@ include(joinpath(@__DIR__, "ad_models.jl"))
     )
 
     EXPECTED_CRASH = (
-        (:ConstColumn, :ReverseDiff),
-        (:ConstColumn, :GTPSA),
         (:StrComponent, :Mooncake),
     )
 

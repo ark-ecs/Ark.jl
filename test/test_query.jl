@@ -115,6 +115,65 @@ end
     unregister!(world, registered_filter)
 end
 
+@testset "Const admits components by structural immutability" begin
+    struct StrCarry
+        name::String
+        n::Int64
+    end
+    struct PtrCarry
+        p::Ptr{Float64}
+    end
+    struct ArrCarry
+        a::Vector{Int64}
+    end
+    struct DeepCarry
+        s::Symbol
+        t::Tuple{Int64,Float64}
+    end
+    struct Link
+        next::Union{Link,Nothing}
+    end
+    struct LinkMut
+        next::Union{LinkMut,Nothing}
+        v::Vector{Int64}
+    end
+
+    admitted(@nospecialize(T::Type)) = Ark._is_readonly(T)
+
+    @test admitted(StrCarry) == true
+    @test admitted(DeepCarry) == true
+    @test admitted(Link) == true
+    @test admitted(String) == true
+    @test admitted(Symbol) == true
+    @test admitted(Nothing) == true
+    @test admitted(Bool) == true
+    @test admitted(PtrCarry) == false
+    @test admitted(ArrCarry) == false
+    @test admitted(LinkMut) == false
+    @test admitted(Ptr{Float64}) == false
+    @test admitted(Cstring) == false
+    @test admitted(MutableComponent) == false
+    @test admitted(Vector{Int64}) == false
+    @test admitted(Function) == false
+    @test admitted(Union{Int64,Float64}) == false
+    @test admitted(Position) == true
+
+    @test Const(StrCarry) isa Type{<:Const}
+    @test_throws ArgumentError Const(PtrCarry)
+    @test_throws ArgumentError Const(ArrCarry)
+
+    N0 = Int64
+    N1 = Tuple{Float64,N0}
+    N2 = Tuple{Float64,N1}
+    N3 = Tuple{Float64,N2}
+    N4 = Tuple{Float64,N3}
+    N5 = Tuple{Float64,N4}
+    @test admitted(N4) == true
+    @test admitted(N5) == false
+
+    @test Ark._is_exception_readonly(Int) == false
+end
+
 @testset "Query from filter preserves requested column order" begin
     world = TestWorld(Position, Velocity)
 
