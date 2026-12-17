@@ -37,8 +37,6 @@ _is_exception_readonly(::Type) = false
 const _READONLY_MAX_DEPTH = 4
 
 function _is_readonly(@nospecialize(T::Type))::Bool
-    # A component column is a concrete `DataType`: a union, an abstract type or an unfilled
-    # `UnionAll` has no field graph to walk, and no read-only view either.
     (T isa DataType && isconcretetype(T)) || return false
     seen = Type[]
     level = Type[T]
@@ -64,9 +62,6 @@ function _is_readonly(@nospecialize(T::Type))::Bool
             S in seen && continue
             depth >= _READONLY_MAX_DEPTH && return false
             push!(seen, S)
-            # No guard needed on `fieldtypes`: the node is a concrete `DataType` (tested above), which
-            # Julia answers with its field types, or with `Union{}` where an instantiation is invalid
-            # -- and such a field is denied by that same concreteness test.
             for ft in fieldtypes(S)
                 push!(next, ft)
             end
