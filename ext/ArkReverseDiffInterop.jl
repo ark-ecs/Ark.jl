@@ -3,6 +3,8 @@ module ArkReverseDiffInterop
 
 using Ark, ReverseDiff
 
-Ark._is_exception_readonly(::Type{<:ReverseDiff.TrackedReal}) = true
+function Ark._is_exception_readonly(::Type{<:ReverseDiff.TrackedReal})
+    return true
+end
 
 end
