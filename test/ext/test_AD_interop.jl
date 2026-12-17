@@ -16,12 +16,6 @@ include(joinpath(@__DIR__, "ad_models.jl"))
     EXPECTED_CRASH = (
         (:StrComponent, :Mooncake),
     )
-    # ConstColumn with ReverseDiff/GTPSA used to crash here: `Const` gated on `isbitstype(T)`
-    # while `TrackedReal` and `TPS` are mutable by design. `is_readonly_component` now walks the
-    # component's field graph and the ArkReverseDiffInterop / ArkGTPSAInterop extensions attest
-    # those scalars, so the gradient is correct and the pair is an ordinary test.
-    # It requires the extensions to load, i.e. a manifest resolved against the Project.toml that
-    # declares them; `Pkg.instantiate()` in CI does that.
 
     EXPECTED_ABORT = (
         (:CustomEvent, :EnzymeFwd),
@@ -32,7 +26,7 @@ include(joinpath(@__DIR__, "ad_models.jl"))
     only_pairs = String[s for s in split(get(ENV, "ARK_AD_PAIRS", ""), ',') if !isempty(strip(s))]
     function wanted(feat::Symbol, name::Symbol)
         isempty(only_pairs) && return true
-        fname, bname = String(feat), String(name)
+        fname, bname = String(feat), String(name)   # ARK_AD_PAIRS is the one string-typed interface
         return any(only_pairs) do p
             occursin('|', p) ? (p == "$fname|$bname") : (p == fname || p == bname)
         end

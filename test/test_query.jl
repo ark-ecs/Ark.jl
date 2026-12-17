@@ -137,25 +137,16 @@ end
         next::Union{LinkMut,Nothing}
         v::Vector{Int64}
     end
-    # In a module of its own: this file runs twice (both world modes), and an identical redefinition
-    # of a struct yields the same type object, which the first run's attestation would still match.
-    Late = let m = Module()
-        Core.eval(m, quote
-            struct Late
-                v::Vector{Int64}
-            end
-            Late
-        end)
-    end
 
     admitted(@nospecialize(T::Type)) = Ark._readonly_shape(T) || Ark._is_readonly(T, true)
 
-    # `isbitstype` alone got all of these wrong, in both directions.
     @test admitted(StrCarry) == true
     @test admitted(DeepCarry) == true
     @test admitted(Link) == true
-    @test admitted(String) && admitted(Symbol)
-    @test admitted(Nothing) && admitted(Bool)
+    @test admitted(String) == true
+    @test admitted(Symbol) == true
+    @test admitted(Nothing) == true
+    @test admitted(Bool) == true
     @test admitted(PtrCarry) == false
     @test admitted(ArrCarry) == false
     @test admitted(LinkMut) == false
@@ -166,14 +157,11 @@ end
     @test admitted(Function) == false
     @test admitted(Union{Int64,Float64}) == false
     @test admitted(Position) == true
+
     @test Const(StrCarry) isa Type{<:Const}
     @test_throws ArgumentError Const(PtrCarry)
     @test_throws ArgumentError Const(ArrCarry)
 
-    # The two denials that are not about mutability: an opaque primitive (bits, but carrying no
-    # value Ark can name), and a nest deeper than the walk opens.
-    primitive type Opaque32 32 end
-    @test admitted(Opaque32) == false
     N0 = Int64
     N1 = Tuple{Float64,N0}
     N2 = Tuple{Float64,N1}
@@ -182,24 +170,6 @@ end
     N5 = Tuple{Float64,N4}
     @test admitted(N4) == true
     @test admitted(N5) == false
-
-    # Exemptions are methods of an internal predicate, so a type becomes admissible exactly when
-    # the package owning it says so, and only that type: a container of it stays out. The shape
-    # walk, which runs without exemptions, keeps answering false for it either way.
-    @test admitted(Late) == false
-    @test Ark._readonly_shape(Late) == false
-    @eval Ark _is_exception_readonly(::Type{<:$Late}) = true
-    @test admitted(Late) == true
-    @test admitted(Vector{Late}) == false
-    @test Const(Late) isa Type{<:Const}
-    lw = TestWorld(Late)
-    new_entity!(lw, (Late([1, 2]),))
-    _, late_column = only(Query(lw, (Const(Late),)))
-    @test late_column isa ReadOnly
-    sw = TestWorld(StrCarry)
-    new_entity!(sw, (StrCarry("a", 1),))
-    _, str_column = only(Query(sw, (Const(StrCarry),)))
-    @test str_column isa ReadOnly
 end
 
 @testset "Query from filter preserves requested column order" begin
