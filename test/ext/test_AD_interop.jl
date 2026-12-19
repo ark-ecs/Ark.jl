@@ -14,7 +14,6 @@ include(joinpath(@__DIR__, "ad_models.jl"))
     )
 
     EXPECTED_CRASH = (
-        (:StrComponent, :Mooncake),
     )
 
     EXPECTED_ABORT = (
