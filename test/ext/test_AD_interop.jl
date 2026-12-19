@@ -13,7 +13,7 @@ include(joinpath(@__DIR__, "ad_models.jl"))
         (:StrRelation, :EnzymeFwd),
     )
 
-    EXPECTED_CRASH = (,
+    EXPECTED_CRASH = (
     )
 
     EXPECTED_ABORT = (
