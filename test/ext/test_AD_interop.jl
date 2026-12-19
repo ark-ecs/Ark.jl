@@ -18,7 +18,7 @@ include(joinpath(@__DIR__, "ad_models.jl"))
         (:CustomEvent, :EnzymeFwd),
     )
 
-    EXPECTED_ABORT = (,
+    EXPECTED_ABORT = (
     )
 
     is_pair(set, feat, name) = ((feat, name) in set)
