@@ -15,10 +15,10 @@ include(joinpath(@__DIR__, "ad_models.jl"))
 
     EXPECTED_CRASH = (
         (:StrComponent, :Mooncake),
+        (:CustomEvent, :EnzymeFwd),
     )
 
     EXPECTED_ABORT = (
-        (:CustomEvent, :EnzymeFwd),
     )
 
     is_pair(set, feat, name) = ((feat, name) in set)
