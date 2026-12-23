@@ -28,6 +28,7 @@ const WORLD_SUITES = [
     "test_query.jl",
     "test_event.jl",
     "test_relations.jl",
+    "test_isa.jl",
     "test_archetype.jl",
     "test_structarray.jl",
     "test_readme.jl",

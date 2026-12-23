@@ -94,6 +94,7 @@ mutable struct _WorldState{M,K}
     const _cache::_Cache{M,K}
     const _pool::_WorldPool{M}
     const _initial_capacity::Int
+    const _isa_id::Int32 # Component id of Relation{IsA}, or 0 if undeclared
 end
 
 """
@@ -514,6 +515,7 @@ end
 
 Get the given components for an [`Entity`](@ref).
 Components are returned as a tuple.
+Components inherited via [`IsA`](@ref) are resolved through the chain.
 
 # Example
 
@@ -563,6 +565,9 @@ end
 
 Sets the given component values for an [`Entity`](@ref). Types are inferred from the values.
 The entity must already have all these components.
+Components inherited via [`IsA`](@ref) are read-only here: setting them
+throws, so mutate the prototype or shadow the component with
+[`add_components!`](@ref) first.
 
 # Example
 
@@ -1017,6 +1022,13 @@ end
     K = length(relation_indices)
     start_mask = _Mask{M}()
     dispatch_expr = :(_ErasedDispatch($(BOXED ? length(types) : 0)))
+    isa_id = Int32(0)
+    for (i, T) in enumerate(types)
+        if T === IsA && _is_relation_type(T, RelationTypes)
+            isa_id = Int32(i)
+            break
+        end
+    end
     world_storage_type = _WorldStorage{
         storage_tuple_type,relation_bits,storage_container_type,empty_container_type,
     }
@@ -1056,6 +1068,7 @@ end
             _Cache{$M,$K}(),
             _WorldPool{$M}(),
             initial_capacity,
+            $isa_id,
         )
 
         $(World{world_storage_type,world_state_type})(
@@ -1598,6 +1611,14 @@ function _get_tables(
 end
 
 function _get_archetypes(state::_WorldState, ids::Tuple{Vararg{Int}})
+    # IsA worlds: an archetype may match through its prototype even though it
+    # does not own a requested component, so rarest-component pre-selection
+    # would discard it. Scan all archetypes; per-table matching resolves
+    # inheritance (only in the has_relations path). Callers that match on
+    # the own mask only (batch ops, sort, ...) see identical results.
+    if _isa_id(state) != 0
+        return state._archetypes, state._archetypes_hot
+    end
     comps = state._index.archetypes
     hot = state._index.archetypes_hot
     rare_comp = @inbounds comps[ids[1]]
@@ -2325,6 +2346,8 @@ end
         return :(())
     end
 
+    isa_id = _isa_component_id(_schema_storage_types(Storage), _schema_relation_types(Storage))
+
     exprs = Expr[]
 
     if !Unchecked
@@ -2337,17 +2360,47 @@ end
 
     push!(exprs, :(@inbounds idx = world_state._entities[entity._id]))
 
-    if !Unchecked
-        push!(exprs, _mask_presence_check_expr(Storage, types))
-    end
+    if isa_id == 0
+        if !Unchecked
+            push!(exprs, _mask_presence_check_expr(Storage, types))
+        end
 
-    for i in 1:length(types)
-        T = types[i]
-        cols_sym = Symbol("cols", i)
-        val_sym = Symbol("v", i)
+        for i in 1:length(types)
+            T = types[i]
+            cols_sym = Symbol("cols", i)
+            val_sym = Symbol("v", i)
 
-        push!(exprs, :($(cols_sym) = _get_component_columns(stores, $T)))
-        push!(exprs, :($(val_sym) = _get_component($(cols_sym), idx.table, idx.row)))
+            push!(exprs, :($(cols_sym) = _get_component_columns(stores, $T)))
+            push!(exprs, :($(val_sym) = _get_component($(cols_sym), idx.table, idx.row)))
+        end
+    else
+        # IsA worlds: own table first (fast path), fall back to the IsA
+        # chain for components the entity does not own. With _unchecked,
+        # a miss still resolves via the chain and errors if unresolvable.
+        CS = _schema_storage_types(Storage)
+        push!(exprs, :(@inbounds entity_mask = world_state._table_masks[idx.table]))
+        for i in 1:length(types)
+            T = types[i]
+            comp_id = _component_index(CS, T)
+            cols_sym = Symbol("cols", i)
+            val_sym = Symbol("v", i)
+
+            push!(exprs, :($(cols_sym) = _get_component_columns(stores, $T)))
+            push!(
+                exprs,
+                quote
+                    if _get_bit(entity_mask, $comp_id)
+                        $val_sym = _get_component($cols_sym, idx.table, idx.row)
+                    else
+                        _resolved = _resolve_inherited(world_state, idx.table, $isa_id, $comp_id)
+                        if _resolved === nothing
+                            _throw_missing_inherited_component($T)
+                        end
+                        $val_sym = _get_component($cols_sym, _resolved.table, _resolved.row)
+                    end
+                end,
+            )
+        end
     end
 
     vals = Symbol[Symbol("v", i) for i in 1:length(types)]
@@ -2381,12 +2434,25 @@ end
     end
 
     query_mask, _ = _query_mask(Storage, types)
-    push!(exprs, :(
-        @inbounds begin
-        index = world_state._entities[entity._id]
-        return _contains_all(world_state._table_masks[index.table], $query_mask)
+    isa_id = _isa_component_id(_schema_storage_types(Storage), _schema_relation_types(Storage))
+    if isa_id == 0
+        push!(exprs, :(
+            @inbounds begin
+            index = world_state._entities[entity._id]
+            return _contains_all(world_state._table_masks[index.table], $query_mask)
+        end
+        ))
+    else
+        push!(exprs, :(
+            @inbounds begin
+            index = world_state._entities[entity._id]
+            if _contains_all(world_state._table_masks[index.table], $query_mask)
+                return true
+            end
+            return _has_inherited_mask(world_state, index.table, $isa_id, $query_mask)
+        end
+        ))
     end
-    ))
 
     return quote
         $(exprs...)
@@ -2514,6 +2580,11 @@ end
             end
         ))
         push!(exprs, :(_check_relation_targets(world_state, targets)))
+        isa_pos = findfirst(T -> T === IsA, rel_types)
+        if isa_pos !== nothing
+            isa_id = _isa_component_id(_schema_storage_types(Storage), relation_types)
+            push!(exprs, :(_check_isa_cycle!(world_state, entity, $isa_id, targets[$isa_pos])))
+        end
     end
 
     push!(exprs, :(_set_relations!(world_state, stores, entity, $rel_ids, targets)))
@@ -2615,6 +2686,11 @@ end
             end
         ))
         push!(exprs, :(_check_relation_targets(world_state, targets)))
+        isa_pos = findfirst(T -> T === IsA, rel_types)
+        if isa_pos !== nothing
+            isa_id = _isa_component_id(_schema_storage_types(Storage), relation_types)
+            push!(exprs, :(_check_isa_cycle!(world_state, entity, $isa_id, targets[$isa_pos])))
+        end
     end
     push!(exprs, :(_check_locked(world_state)))
 

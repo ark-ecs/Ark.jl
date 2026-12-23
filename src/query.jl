@@ -9,7 +9,11 @@ end
 A query for components. See function
 [Query](@ref Query(::World,::Tuple;::Tuple,::Tuple,::Tuple,::Bool)) for details.
 """
-struct Query{QS<:Tuple,CT<:Tuple,OF,RO,M,K}
+# HI is a compile-time flag: whether the world declares `Relation{IsA}`.
+# It lets iteration dispatch between the original no-IsA loop and the
+# inheritance-resolving loop without a runtime branch, preserving the
+# allocation-free elision of the query cursor for non-IsA worlds.
+struct Query{QS<:Tuple,CT<:Tuple,OF,RO,M,K,HI}
     _filter::_MaskFilter{M,K}
     _archetypes::Vector{_Archetype{M}}
     _archetypes_hot::Vector{_ArchetypeHot{M}}
@@ -146,6 +150,8 @@ function _Query_from_filter_expr(@nospecialize(W::Type{<:World}), @nospecialize(
         push!(query_empties.args, _empty_ref(:world_storage, Storage, id))
     end
 
+    has_isa = _isa_component_id(_schema_storage_types(Storage), _schema_relation_types(Storage)) != 0
+
     return quote
         _check_filter_world(world, filter)
         world_state = _state(world)
@@ -154,7 +160,7 @@ function _Query_from_filter_expr(@nospecialize(W::Type{<:World}), @nospecialize(
         query_empties = $query_empties
         _lock(world_state._lock)
         arches, hot = $(archetypes)
-        Query{$QS,$CT,$(QuoteNode(output_optional_mask)),$(QuoteNode(output_readonly_mask)),$M,$K}(
+        Query{$QS,$CT,$(QuoteNode(output_optional_mask)),$(QuoteNode(output_readonly_mask)),$M,$K,$has_isa}(
             filter._filter,
             arches,
             hot,
@@ -181,7 +187,16 @@ end
     end
 end
 
-@inline function _iterate(q::Query, state::Tuple{Int,Int})
+# Compile-time dispatch on the world's IsA flag (see the `HI` parameter of
+# `Query`). The non-IsA loop below is byte-for-byte the original iteration
+# code; keeping it in its own method preserves its allocation-free elision
+# of the query cursor, which a runtime branch would defeat.
+@inline _iterate(q::Query{QS,CT,OF,RO,M,K,false}, state::Tuple{Int,Int}) where {QS,CT,OF,RO,M,K} =
+    _iterate_noisa(q, state)
+@inline _iterate(q::Query{QS,CT,OF,RO,M,K,true}, state::Tuple{Int,Int}) where {QS,CT,OF,RO,M,K} =
+    _iterate_isa(q, state)
+
+@inline function _iterate_noisa(q::Query, state::Tuple{Int,Int})
     arch, tab = state
     world_state = q._world_state
     while arch <= length(q._archetypes)
@@ -219,6 +234,63 @@ end
             table = @inbounds world_state._tables[Int(tables[tab])]
             # TODO we can probably optimize here if exactly one relation in archetype and one queried.
             if isempty(table.entities) || !_matches(world_state._relations, table, q._filter.relations)
+                tab += 1
+                continue
+            end
+
+            result = _get_columns(q, table)
+            return result, (arch, tab + 1)
+        end
+
+        arch += 1
+        tab = 0
+    end
+
+    close!(q)
+    return nothing
+end
+
+# IsA worlds: relation archetypes may match through their prototype even
+# when their own mask does not contain the requested components, so tables
+# are tested with `_table_matches_filter` instead of the mask pre-check.
+# Non-relation archetypes can never inherit and keep the mask check.
+@inline function _iterate_isa(q::Query, state::Tuple{Int,Int})
+    arch, tab = state
+    world_state = q._world_state
+    isa_id = _isa_id(world_state)
+    while arch <= length(q._archetypes)
+        if tab == 0
+            @inbounds archetype_hot = q._archetypes_hot[arch]
+
+            if !archetype_hot.has_relations
+                if !_matches(q._filter, archetype_hot)
+                    arch += 1
+                    continue
+                end
+                table = @inbounds world_state._tables[Int(archetype_hot.table)]
+                if isempty(table.entities)
+                    arch += 1
+                    continue
+                end
+                result = _get_columns(q, table)
+                return result, (arch + 1, 0)
+            end
+
+            @inbounds archetype = q._archetypes[arch]
+            if isempty(archetype.tables.ids)
+                arch += 1
+                continue
+            end
+
+            tab = 1
+        end
+
+        @inbounds archetype = q._archetypes[arch]
+        tables = _get_tables(world_state, archetype, q._filter.relations)
+
+        while tab <= length(tables)
+            table = @inbounds world_state._tables[Int(tables[tab])]
+            if isempty(table.entities) || !_table_matches_filter(world_state, q._filter, table, isa_id)
                 tab += 1
                 continue
             end
@@ -466,8 +538,27 @@ end
     world_state = q._world_state
     @inbounds table = world_state._tables[idx.table]
     @inbounds archetype = world_state._archetypes_hot[table.archetype]
-    return _matches(q._filter, archetype) &&
-           _matches(world_state._relations, table, q._filter.relations)
+    if _matches(q._filter, archetype) &&
+       _matches(world_state._relations, table, q._filter.relations)
+        return true
+    end
+    # IsA worlds: the entity may match through inherited components.
+    isa_id = _isa_id(world_state)
+    return isa_id != 0 && _table_matches_filter(world_state, q._filter, table, isa_id)
+end
+
+# Resolve a component that is not in the entity's own table through the
+# IsA chain. Returns the ancestor's `_EntityIndex`, or `nothing`.
+@inline function _resolve_query_component(
+    q::Query,
+    idx::_EntityIndex,
+    ::Type{T},
+) where {T}
+    isa_id = _isa_id(q._world_state)
+    isa_id == 0 && return nothing
+    comp_id = get(q._world_state._registry.components, T, 0)
+    comp_id == 0 && return nothing
+    return _resolve_inherited(q._world_state, idx.table, isa_id, comp_id)
 end
 
 @noinline function _throw_entity_not_in_query()
@@ -516,10 +607,22 @@ end
         val_sym = Symbol("v", i)
 
         push!(exprs, :($cols_sym = q._storages[$(indices[i])]))
-        if !Unchecked && _get_bit(OF, indices[i])
-            push!(exprs, :(_check_query_component($cols_sym, idx, $(types[i]))))
-        end
-        push!(exprs, :($val_sym = _get_component($cols_sym, idx.table, idx.row)))
+        # Own table first; fall back to the IsA chain (only reached when the
+        # component is inherited, i.e. absent from the entity's own column).
+        push!(
+            exprs,
+            quote
+                if _has_query_component($cols_sym, idx)
+                    $val_sym = _get_component($cols_sym, idx.table, idx.row)
+                else
+                    _resolved = _resolve_query_component(q, idx, $(types[i]))
+                    if _resolved === nothing
+                        _throw_missing_query_component($(types[i]))
+                    end
+                    $val_sym = _get_component($cols_sym, _resolved.table, _resolved.row)
+                end
+            end,
+        )
     end
 
     vals = Symbol[Symbol("v", i) for i in eachindex(types)]
@@ -561,7 +664,16 @@ end
     push!(exprs, :(@inbounds idx = q._world_state._entities[entity._id]))
 
     checked_indices = Unchecked ? indices : Int[index for index in indices if _get_bit(OF, index)]
-    checks = Expr[:(_has_query_component(q._storages[$index], idx)) for index in checked_indices]
+    if Unchecked
+        checks = Expr[:(_has_query_component(q._storages[$index], idx)) for index in checked_indices]
+    else
+        # Optional components may also be inherited via IsA.
+        checks = Expr[
+            :(_has_query_component(q._storages[$index], idx) ||
+              _resolve_query_component(q, idx, $(query_types[index])) !== nothing) for
+            index in checked_indices
+        ]
+    end
     check_expr = isempty(checks) ? :(true) : foldr((a, b) -> Expr(:&&, a, b), checks)
 
     if !Unchecked
@@ -614,6 +726,7 @@ end
 
     if !Unchecked
         push!(exprs, :(_check_query_match(q, idx)))
+        push!(exprs, :(isa_id = _isa_id(q._world_state)))
     end
 
     for i in eachindex(types)
@@ -622,6 +735,19 @@ end
         push!(exprs, :($cols_sym = q._storages[$(indices[i])]))
         if !Unchecked && _get_bit(OF, indices[i])
             push!(exprs, :(_check_query_component($cols_sym, idx, $(types[i]))))
+        end
+        # Inherited components are read-only through a query: only write to
+        # the entity's own column. Runtime-gated so the non-IsA path is
+        # unchanged.
+        if !Unchecked
+            push!(
+                exprs,
+                quote
+                    if isa_id != 0
+                        _check_query_component($cols_sym, idx, $(types[i]))
+                    end
+                end,
+            )
         end
         push!(exprs, :(_set_component!($cols_sym, idx.table, idx.row, values[$i])))
     end
@@ -652,9 +778,9 @@ function close!(q::Query)
 end
 
 @generated function _get_columns(
-    q::Query{QS,CT,OF,RO,M,K},
+    q::Query{QS,CT,OF,RO,M,K,HI},
     table::_Table,
-) where {QS<:Tuple,CT<:Tuple,OF,RO,M,K}
+) where {QS<:Tuple,CT<:Tuple,OF,RO,M,K,HI}
     component_storage_types = fieldtypes(QS)
     comp_types = map(_component_type, component_storage_types)
     storage_array_types = map(_storage_array_type, component_storage_types)
@@ -699,7 +825,7 @@ end
         push!(result_exprs, Symbol("vec", i))
     end
 
-    element_type = :(Base.eltype(Query{QS,CT,OF,RO,M,K}))
+    element_type = :(Base.eltype(Query{QS,CT,OF,RO,M,K,HI}))
 
     tuple_expr = Expr(:tuple, result_exprs...)
     push!(exprs, Expr(:return, Expr(:(::), tuple_expr, element_type)))
@@ -714,8 +840,8 @@ end
 Base.IteratorSize(::Type{<:Query}) = Base.HasLength()
 
 @generated function Base.eltype(
-    ::Type{<:Query{QS,CT,OF,RO,M,K}},
-) where {QS<:Tuple,CT<:Tuple,OF,RO,M,K}
+    ::Type{<:Query{QS,CT,OF,RO,M,K,HI}},
+) where {QS<:Tuple,CT<:Tuple,OF,RO,M,K,HI}
     component_storage_types = fieldtypes(QS)
     comp_types = map(_component_type, component_storage_types)
     storage_array_types = map(_storage_array_type, component_storage_types)
@@ -748,7 +874,7 @@ Base.IteratorSize(::Type{<:Query}) = Base.HasLength()
     end
 end
 
-function Base.show(io::IO, query::Query{QS,CT,OF,RO,M,K}) where {QS<:Tuple,CT<:Tuple,OF,RO,M,K}
+function Base.show(io::IO, query::Query{QS,CT,OF,RO,M,K,HI}) where {QS<:Tuple,CT<:Tuple,OF,RO,M,K,HI}
     component_storage_types = fieldtypes(QS)
     comp_types = tuple(DataType[_component_type(S) for S in component_storage_types]...)
     display_types =
