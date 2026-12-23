@@ -42,7 +42,10 @@ end
 
 Find the first ancestor of `start_table` (following `IsA` targets) whose
 table owns component `comp_id`. Returns its `_EntityIndex`, or `nothing` if
-the chain ends (no `IsA`, dead/zero target) or a cycle is detected.
+the chain ends (no `IsA`, dead/zero target). The walk is bounded by
+`length(state._entities)`: a chain of distinct entities cannot be longer,
+so exhausting the bound only happens for a cycle written via an unchecked
+path, and yields `nothing` instead of looping forever.
 """
 function _resolve_inherited(
     state::_WorldState,
@@ -51,20 +54,20 @@ function _resolve_inherited(
     comp_id::Int,
 )::Union{_EntityIndex,Nothing}
     isa_id == 0 && return nothing
+    # A chain of distinct live entities can't exceed the entity index;
+    # past that we must have revisited one, i.e. a cycle.
+    remaining = length(state._entities)
     table = start_table
-    visited = UInt32[]
-    while true
+    while remaining > 0
         target = _isa_target(state, table, isa_id)
         _isa_alive(state, target) || return nothing
-        target._id in visited && return nothing
-        push!(visited, target._id)
         idx = @inbounds state._entities[target._id]
         idx.table == UInt32(0) && return nothing
-        if _get_bit(state._table_masks[idx.table], comp_id)
-            return idx
-        end
+        _get_bit(state._table_masks[idx.table], comp_id) && return idx
         table = idx.table
+        remaining -= 1
     end
+    return nothing
 end
 
 """
@@ -84,18 +87,20 @@ function _has_inherited_mask(
     remaining = _clear_bits(mask, @inbounds state._table_masks[start_table])
     _is_zero(remaining) && return true
     table = start_table
-    visited = UInt32[]
-    while true
+    # Bounded like `_resolve_inherited`: exhausting `length(state._entities)`
+    # steps means the chain revisited an entity (a cycle), so stop.
+    steps_left = length(state._entities)
+    while steps_left > 0
         target = _isa_target(state, table, isa_id)
         _isa_alive(state, target) || return false
-        target._id in visited && return false
-        push!(visited, target._id)
         idx = @inbounds state._entities[target._id]
         idx.table == UInt32(0) && return false
         remaining = _clear_bits(remaining, state._table_masks[idx.table])
         _is_zero(remaining) && return true
         table = idx.table
+        steps_left -= 1
     end
+    return false
 end
 
 """
@@ -128,12 +133,14 @@ function _matches_inherited(
     # Walk the whole chain: even when `remaining` is already zero, an
     # ancestor may carry an excluded component.
     current = table.id
-    visited = UInt32[]
+    # Bounded like `_resolve_inherited`: an acyclic chain visits at most
+    # `length(state._entities) - 1` ancestors (the starting entity cannot
+    # appear in it), so running out of steps means a cycle was revisited.
+    steps_left = length(state._entities)
     while true
+        steps_left <= 0 && return false
         target = _isa_target(state, current, isa_id)
         _isa_alive(state, target) || break
-        target._id in visited && return false
-        push!(visited, target._id)
         idx = @inbounds state._entities[target._id]
         idx.table == UInt32(0) && break
         ancestor_mask = @inbounds state._table_masks[idx.table]
@@ -142,6 +149,7 @@ function _matches_inherited(
         end
         remaining = _clear_bits(remaining, ancestor_mask)
         current = idx.table
+        steps_left -= 1
     end
     return _is_zero(remaining)
 end
@@ -181,19 +189,22 @@ function _check_isa_cycle!(
 )
     isa_id == 0 && return nothing
     _isa_alive(state, new_target) || return nothing
-    visited = UInt32[]
+    # Bounded like `_resolve_inherited`: an acyclic chain not reaching
+    # `entity` visits at most `length(state._entities) - 1` targets, so
+    # running out of steps means the chain contains a cycle.
+    steps_left = length(state._entities)
     target = new_target
     while true
+        steps_left <= 0 && throw(ArgumentError("IsA chain contains a cycle"))
         if target._id == entity._id
             throw(ArgumentError("IsA relation would create a cycle"))
         end
-        target._id in visited && throw(ArgumentError("IsA chain contains a cycle"))
-        push!(visited, target._id)
         idx = @inbounds state._entities[target._id]
         idx.table == UInt32(0) && return nothing
         nxt = _isa_target(state, idx.table, isa_id)
         _isa_alive(state, nxt) || return nothing
         target = nxt
+        steps_left -= 1
     end
 end
 

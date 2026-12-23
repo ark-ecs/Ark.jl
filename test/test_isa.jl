@@ -186,6 +186,38 @@ end
     @test count_tables(world, Query(world, (Position,); with=(Health,))) == 1
 end
 
+@testset "IsA deep chain" begin
+    # A chain longer than any fixed cap (cf. Flecs' 128) must still resolve:
+    # the walk is bounded only by `length(state._entities)`.
+    world = TestWorld(Position, Health, Relation{IsA})
+    root = new_entity!(world, (Health(100.0),))
+    prev = root
+    for _ in 1:199
+        prev = new_entity!(world, (IsA() => prev,))
+    end
+    leaf = new_entity!(world, (Position(1.0, 1.0), IsA() => prev))
+    @test get_components(world, leaf, (Health,)) == (Health(100.0),)
+    @test has_components(world, leaf, (Health,))
+    @test count_entities(world, Filter(world, (Position,); with=(Health,))) == 1
+    @test count_entities(world, Filter(world, (Position,); without=(Health,))) == 0
+end
+
+@testset "IsA unchecked cycle terminates" begin
+    world = TestWorld(Position, Health, Dummy, Relation{IsA})
+    a = new_entity!(world, (Health(100.0),))
+    b = new_entity!(world, (IsA() => a,))
+    # Create a -> b -> a with checks off.
+    add_components!(world, a, (IsA() => b,); _unchecked=true)
+    # Health is still found before the loop repeats; Dummy is in no table,
+    # so resolution must exhaust the bound and stop instead of hanging.
+    @test has_components(world, b, (Health,))
+    @test !has_components(world, b, (Dummy,))
+    @test_throws ArgumentError get_components(world, b, (Dummy,))
+    @test count_entities(world, Filter(world, (Position,); with=(Dummy,))) == 0
+    # Checked write against the cyclic chain still throws (no hang).
+    @test_throws ArgumentError set_relations!(world, a, (IsA => b,))
+end
+
 @testset "IsA registered filters rejected" begin
     world = TestWorld(Position, Health, Relation{IsA})
 
