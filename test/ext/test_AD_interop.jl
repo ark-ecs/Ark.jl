@@ -9,12 +9,9 @@ include(joinpath(@__DIR__, "ad_models.jl"))
         (:BaseRefAccum, :EnzymeRev),
         (:CreateReadInterleave, :EnzymeRev),
         (:QueryReadInterleave, :EnzymeRev),
-        (:RelationReadback, :EnzymeFwd),
-        (:StrRelation, :EnzymeFwd),
     )
 
     EXPECTED_CRASH = (
-        (:CustomEvent, :EnzymeFwd),
     )
 
     EXPECTED_ABORT = (
