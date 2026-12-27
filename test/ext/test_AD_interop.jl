@@ -9,15 +9,12 @@ include(joinpath(@__DIR__, "ad_models.jl"))
         (:BaseRefAccum, :EnzymeRev),
         (:CreateReadInterleave, :EnzymeRev),
         (:QueryReadInterleave, :EnzymeRev),
-        (:RelationReadback, :EnzymeFwd),
-        (:StrRelation, :EnzymeFwd),
     )
 
     EXPECTED_CRASH = (
     )
 
     EXPECTED_ABORT = (
-        (:CustomEvent, :EnzymeFwd),
     )
 
     is_pair(set, feat, name) = ((feat, name) in set)
