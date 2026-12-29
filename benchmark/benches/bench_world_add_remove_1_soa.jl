@@ -2,8 +2,8 @@ using Random
 
 function setup_world_add_remove_1_soa(n_entities::Int)
     world = World(
-        Position => (storage = Storage{StructArray},),
-        Velocity => (storage = Storage{StructArray},);
+        Position => (storage = StructArray,),
+        Velocity => (storage = StructArray,);
         boxed=BOXED,
     )
 

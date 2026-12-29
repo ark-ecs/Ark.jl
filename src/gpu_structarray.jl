@@ -15,15 +15,15 @@ each field in a plain `Vector`.
 using CUDA
 
 world = World(
-    Position => (storage = Storage{GPUStructArray{:CUDA}},),
-    Velocity => (storage = Storage{GPUStructArray{:CUDA}},),
+    Position => (storage = GPUStructArray{:CUDA},),
+    Velocity => (storage = GPUStructArray{:CUDA},),
 )
 ```
 
 ```julia
 world = World(
-    Position => (storage = Storage{GPUStructArray{:CPU}},),
-    Velocity => (storage = Storage{GPUStructArray{:CPU}},),
+    Position => (storage = GPUStructArray{:CPU},),
+    Velocity => (storage = GPUStructArray{:CPU},),
 )
 ```
 """

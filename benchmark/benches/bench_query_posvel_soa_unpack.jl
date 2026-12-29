@@ -1,8 +1,8 @@
 
 function setup_query_posvel_soa_unpack(n_entities::Int)
     world = World(
-        Position => (storage = Storage{StructArray},),
-        Velocity => (storage = Storage{StructArray},);
+        Position => (storage = StructArray,),
+        Velocity => (storage = StructArray,);
         boxed=BOXED,
     )
     for i in 1:n_entities

@@ -11,7 +11,7 @@ end
 @testset "World creation 2" begin
     world = TestWorld(
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
         Altitude,
         Relation{ChildOf},
     )
@@ -65,7 +65,7 @@ end
     world = TestWorld(
         Dummy,
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
     )
 
     @test isa(
@@ -84,7 +84,7 @@ end
         # TODO: type instability here. Add benchmarks for world creation.
         @test_opt TestWorld(
             Position,
-            Velocity => (storage = Storage{StructArray},),
+            Velocity => (storage = StructArray,),
         )
     end
 end
@@ -100,16 +100,16 @@ end
         TestWorld(Position, Velocity, Relation))
 
     @test_throws(
-        "ArgumentError: component storage must be Storage{T<:AbstractVector}",
+        "ArgumentError: component storage must be an AbstractVector storage type",
         TestWorld(Position, Velocity, Altitude => (storage = Health,)))
 
     @test_throws(
         ArgumentError,
-        TestWorld(Int64 => (storage = Storage{StructArray},)))
+        TestWorld(Int64 => (storage = StructArray,)))
 
     @test_throws(
         ArgumentError,
-        TestWorld(LabelComponent => (storage = Storage{StructArray},)))
+        TestWorld(LabelComponent => (storage = StructArray,)))
 end
 
 @testset "World creation large" begin
@@ -191,7 +191,7 @@ _column_or_empty(storage::NamedTuple, table) =
     Ark._column_or_empty(storage.data, storage.empty_column, table)
 
 @testset "World shares inactive storage columns" begin
-    world = TestWorld(Position, Velocity => (storage = Storage{StructArray},), Relation{ChildOf})
+    world = TestWorld(Position, Velocity => (storage = StructArray,), Relation{ChildOf})
     pos_storage = _component_storage(world, Position)
     vel_storage = _component_storage(world, Velocity)
     child_storage = _component_storage(world, ChildOf)
@@ -247,7 +247,7 @@ _column_or_empty(storage::NamedTuple, table) =
 end
 
 @testset "World grows storage columns lazily" begin
-    world = TestWorld(Position, Velocity, Altitude => (storage = Storage{StructArray},))
+    world = TestWorld(Position, Velocity, Altitude => (storage = StructArray,))
     pos_storage = _component_storage(world, Position)
     vel_storage = _component_storage(world, Velocity)
     alt_storage = _component_storage(world, Altitude)
@@ -332,7 +332,7 @@ end
     _ = TestWorld(Position, MutableComponent; allow_mutable=true)
 
     @test_throws("ArgumentError: Component type MutableComponent must be immutable because it uses StructArray storage",
-        TestWorld(Position, MutableComponent => (storage = Storage{StructArray},)))
+        TestWorld(Position, MutableComponent => (storage = StructArray,)))
 end
 
 @testset "_get_component_columns Tests" begin
@@ -480,7 +480,7 @@ end
     world = TestWorld(
         Dummy,
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
     )
 
     e1 = new_entity!(world, (Position(1, 2), Velocity(3, 4)))
@@ -511,7 +511,7 @@ end
     @testset "World get/set components JET" begin
         world = TestWorld(
             Position,
-            Velocity => (storage = Storage{StructArray},),
+            Velocity => (storage = StructArray,),
         )
         e1 = new_entity!(world, (Position(1, 2), Velocity(3, 4)))
 
@@ -524,7 +524,7 @@ end
     world = TestWorld(
         Dummy,
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
     )
 
     entity = new_entity!(world, ())
@@ -554,7 +554,7 @@ end
     @testset "World new_entity! JET" begin
         world = TestWorld(
             Position,
-            Velocity => (storage = Storage{StructArray},),
+            Velocity => (storage = StructArray,),
         )
 
         using FunctionWrappers
@@ -577,7 +577,7 @@ end
         Dummy,
         Position,
         Relation{ChildOf},
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
     )
 
     parent1 = new_entity!(world, ())
@@ -802,9 +802,9 @@ end
     world = TestWorld(
         Dummy,
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
         Relation{ChildOf},
-        NoIsBits2 => (storage = Storage{StructArray},),
+        NoIsBits2 => (storage = StructArray,),
     )
 
     counter = 0
@@ -857,7 +857,7 @@ end
     world = TestWorld(
         Dummy,
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
         Altitude,
         Relation{ChildOf},
     )
@@ -894,7 +894,7 @@ end
     world = TestWorld(
         Dummy,
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
         NoIsBits,
         MutableComponent,
         MutableNoIsBits;
@@ -946,7 +946,7 @@ end
 @testset "copy_entity! with more than 192 component types" begin
     world = TestWorld(
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
         Health,
         [CompN{i} for i in 1:197]...,
     )
@@ -996,7 +996,7 @@ end
     world = TestWorld(
         Dummy,
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
         Altitude,
     )
 
@@ -1043,7 +1043,7 @@ end
     world = TestWorld(
         Dummy,
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
         Altitude,
     )
 
@@ -1169,7 +1169,7 @@ end
     @testset "World new_entities! JET" begin
         world = TestWorld(
             Position,
-            Velocity => (storage = Storage{StructArray},),
+            Velocity => (storage = StructArray,),
         )
         using FunctionWrappers
         excluded = Set([
@@ -1195,7 +1195,7 @@ end
     world = TestWorld(
         Dummy,
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
         Altitude,
         Health,
     )
@@ -1338,7 +1338,7 @@ end
 @testset "World add/remove components batch" begin
     world = TestWorld(
         Dummy,
-        Position => (storage = Storage{StructArray},),
+        Position => (storage = StructArray,),
         Velocity,
         Altitude,
         Health,
@@ -1381,7 +1381,7 @@ end
     @testset "with relations and callback" begin
         world_rel = TestWorld(
             Dummy,
-            Position => (storage = Storage{StructArray},),
+            Position => (storage = StructArray,),
             Velocity,
             Relation{ChildOf},
         )
@@ -1419,7 +1419,7 @@ end
         world = TestWorld(
             Dummy,
             Position,
-            Velocity => (storage = Storage{StructArray},),
+            Velocity => (storage = StructArray,),
         )
         using FunctionWrappers
         excluded = Set([
@@ -1481,10 +1481,10 @@ end
 @testset "World exchange components batch" begin
     world = TestWorld(
         Dummy,
-        Position => (storage = Storage{StructArray},),
+        Position => (storage = StructArray,),
         Velocity,
         Altitude,
-        Health => (storage = Storage{StructArray},),
+        Health => (storage = StructArray,),
     )
 
     new_entities!(world, 10, (Position(1, 1), Altitude(100)))
@@ -1538,7 +1538,7 @@ end
     @testset "with relations and callback" begin
         world_rel = TestWorld(
             Dummy,
-            Position => (storage = Storage{StructArray},),
+            Position => (storage = StructArray,),
             Velocity,
             Altitude,
             Relation{ChildOf},
@@ -1627,7 +1627,7 @@ end
 @testset "remove_entity! with more than 32 component types" begin
     world = TestWorld(
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
         Health,
         [CompN{i} for i in 1:30]...,
     )
@@ -1667,7 +1667,7 @@ end
 @testset "component exchange with more than 32 component types" begin
     world = TestWorld(
         Position,
-        Velocity => (storage = Storage{StructArray},),
+        Velocity => (storage = StructArray,),
         Health,
         [CompN{i} for i in 1:31]...,
     )

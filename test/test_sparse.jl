@@ -15,7 +15,7 @@ end
 @testset "Sparse world construction" begin
     world = TestWorld(
         Position => (sparse=true,),
-        Velocity => (storage=Storage{StructArray},),
+        Velocity => (storage=StructArray,),
         Altitude,
         Health => (sparse=false,),
     )
@@ -23,15 +23,15 @@ end
     @test _storage_from_component(world, Position) === Sparse{Position}
     @test !(_storage_from_component(world, Velocity) <: Sparse)
 
-    @test TestWorld(Position => (storage = Storage{Sparse},)) isa World
-    @test TestWorld(Position => (storage=Storage{Sparse},)) isa World
-    @test TestWorld(Position, Velocity => (storage = Storage{StructArray},), Health => (sparse=true,)) isa World
-    explicit_vector = TestWorld(Position => (storage=Storage{Vector},))
+    @test TestWorld(Position => (storage = Sparse,)) isa World
+    @test TestWorld(Position => (storage=Sparse,)) isa World
+    @test TestWorld(Position, Velocity => (storage = StructArray,), Health => (sparse=true,)) isa World
+    explicit_vector = TestWorld(Position => (storage=Vector,))
     @test _storage_from_component(explicit_vector, Position) === Vector{Position}
     @test typeof(TestWorld(Position, Velocity)) ==
           typeof(TestWorld(Position, Velocity => (sparse=false,)))
-    @test typeof(TestWorld(Position => (storage = Storage{Vector},))) ==
-          typeof(TestWorld(Position => (storage=Storage{Vector},)))
+    @test typeof(TestWorld(Position => (storage = Vector,))) ==
+          typeof(TestWorld(Position => (storage=Vector,)))
 
     relation_world = TestWorld(Relation{ChildOf})
     @test relation_world isa World
@@ -41,12 +41,14 @@ end
     @test_throws MethodError TestWorld(Position => Storage{Vector})
     @test TestWorld(Relation{ChildOf}) isa World
     @test_throws MethodError TestWorld(Relation{ChildOf} => Storage{Vector})
+    @test_throws ArgumentError TestWorld(Position => (storage = Storage{Vector},))
+    @test_throws ArgumentError TestWorld(Position => (storage = Storage{Sparse},))
 
     @test_throws ArgumentError TestWorld(Position => (unknown=true,))
     @test_throws ArgumentError TestWorld(Position => (sparse=1,))
-    @test_throws ArgumentError TestWorld(Position => (sparse=true, storage=Storage{StructArray}))
-    @test_throws ArgumentError TestWorld(Position => (sparse=true, storage=Storage{Vector}))
-    @test_throws ArgumentError TestWorld(Position => (sparse=false, storage=Storage{Sparse}))
+    @test_throws ArgumentError TestWorld(Position => (sparse=true, storage=StructArray))
+    @test_throws ArgumentError TestWorld(Position => (sparse=true, storage=Vector))
+    @test_throws ArgumentError TestWorld(Position => (sparse=false, storage=Sparse))
 end
 
 @testset "Sparse storage interface" begin

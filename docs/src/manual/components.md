@@ -154,7 +154,7 @@ Select sparse storage with the `sparse` component trait:
 ```jldoctest; output = false
 world = World(
     Position => (sparse=true,),
-    Velocity => (storage=Storage{StructArray},),
+    Velocity => (storage=StructArray,),
     Health,
 )
 
@@ -164,11 +164,12 @@ World(entities=0, comp_types=(Position, Velocity, Health))
 ```
 
 The named-tuple form accepts `sparse` and `storage`; omitted traits use their
-defaults. `Storage{Sparse}` is the direct equivalent of `sparse=true`; sparse
+defaults. `storage = Sparse` is the direct equivalent of `sparse=true`; sparse
 storage cannot be combined with an explicitly dense storage mode. Components and
 `Relation{T}` declarations can use bare types for default storage or the
-`Component => traits` form for custom traits. The legacy `Component => Storage{T}`
-form is not supported.
+`Component => traits` form for custom traits. Use raw storage types such as
+`storage = Vector` or `storage = StructArray`; the `Component => Storage{T}` and
+`storage = Storage{T}` forms are not supported.
 `pointer(column, row)` can be used to obtain a sparse value's stable address
 while the component is attached; the pointer must not be used after removal.
 
@@ -183,12 +184,12 @@ while the component is attached; the pointer must not be used after removal.
 
 ## Storage Selection
 
-The storage mode can be selected per component type by using the [`Storage`](@ref) wrapper during world construction.
+The storage mode can be selected per component type by specifying the storage type in the `storage` trait during world construction.
 
 ```jldoctest; output = false
 world = World(
-    Position => (storage = Storage{Vector},),
-    Velocity => (storage = Storage{StructArray},),
+    Position => (storage = Vector,),
+    Velocity => (storage = StructArray,),
     Health,
 )
 
@@ -197,12 +198,12 @@ world = World(
 World(entities=0, comp_types=(Position, Velocity, Health))
 ```
 
-The default is `Storage{Vector}` if no storage mode is specified:
+The default is `Vector` if no storage mode is specified:
 
 ```jldoctest; output = false
 world = World(
     Position,
-    Velocity => (storage = Storage{StructArray},),
+    Velocity => (storage = StructArray,),
 )
 
 # output
@@ -216,8 +217,8 @@ To use the [`GPUVector`](@ref) or the [`GPUStructArray`](@ref) storage, also the
 using CUDA
 
 world = World(
-    Position => (storage = Storage{GPUVector{:CUDA}},),
-    Velocity => (storage = Storage{GPUStructArray{:CUDA}},),
+    Position => (storage = GPUVector{:CUDA},),
+    Velocity => (storage = GPUStructArray{:CUDA},),
 )
 ```
 
@@ -226,8 +227,8 @@ It is useful to run and test GPU-shaped code on machines without a device:
 
 ```jldoctest; output = false
 world = World(
-    Position => (storage = Storage{GPUVector{:CPU}},),
-    Velocity => (storage = Storage{GPUStructArray{:CPU}},),
+    Position => (storage = GPUVector{:CPU},),
+    Velocity => (storage = GPUStructArray{:CPU},),
 )
 
 # output
@@ -254,8 +255,8 @@ Base.sizehint!(w::WrappedVector, i::Integer) = sizehint!(w.v, i)
 Base.pop!(w::WrappedVector) = pop!(w.v)
 
 world = World(
-    Position => (storage = Storage{WrappedVector},),
-    Velocity => (storage = Storage{StructArray},),
+    Position => (storage = WrappedVector,),
+    Velocity => (storage = StructArray,),
 )
 
 # output

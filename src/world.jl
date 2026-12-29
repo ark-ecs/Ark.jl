@@ -169,14 +169,17 @@ function _storage_from_traits(traits::NamedTuple, default_storage=Storage{Vector
     sparse isa Bool || throw(ArgumentError("the sparse component trait must be a Bool"))
     has_storage = haskey(traits, :storage)
     storage = get(traits, :storage, default_storage)
+    if has_storage && storage isa Type && storage <: Storage
+        throw(ArgumentError("component storage must be specified as a raw storage type, for example storage = Vector"))
+    end
     if storage isa Type && storage <: AbstractVector && !(storage <: Storage)
         storage = Storage{storage}
     end
     storage isa Type && storage <: Storage ||
-        throw(ArgumentError("component storage must be Storage{T<:AbstractVector}"))
+        throw(ArgumentError("component storage must be an AbstractVector storage type"))
 
     if storage === Storage{Sparse}
-        has_sparse && !sparse && throw(ArgumentError("Storage{Sparse} requires sparse=true"))
+        has_sparse && !sparse && throw(ArgumentError("storage = Sparse requires sparse=true"))
         return Storage{Sparse}
     elseif sparse
         !has_storage ||
@@ -207,9 +210,11 @@ This allows Ark to use Julia's compile-time method generation to achieve the bes
 
 Components can be declared by type to use the default [storage mode](@ref component-storages),
 or as `Component => traits` with a named tuple for custom traits such as
-`Position => (sparse=true,)` and `Velocity => (storage=Storage{StructArray},)`.
+`Position => (sparse=true,)` and `Velocity => (storage=StructArray,)`.
 Relation components can likewise be declared as [`Relation{T}`](@ref Relation)
-or `Relation{T} => traits`. The legacy `Component => Storage{T}` form is not supported.
+or `Relation{T} => traits`. The `storage` trait takes the storage type directly,
+for example `storage = Vector`. The `Component => Storage{T}` and
+`storage = Storage{T}` forms are not supported.
 
 Additional arguments can be used to allow mutable component types (forbidden by default and discouraged),
 to choose an initial capacity for entities in [archetypes](@ref Architecture) and to choose a world mode
@@ -243,9 +248,9 @@ A World with individually configured storage modes:
 
 ```jldoctest; setup = :(using Ark; include(string(dirname(pathof(Ark)), "/docs.jl"))), output = false
 world = World(
-    Position => (storage = Storage{StructArray},),
-    Velocity => (storage = Storage{StructArray},),
-    Health => (storage = Storage{Vector},),
+    Position => (storage = StructArray,),
+    Velocity => (storage = StructArray,),
+    Health => (storage = Vector,),
 )
 
 # output
@@ -258,7 +263,7 @@ A World with a sparse component and a trait-configured dense component:
 ```jldoctest; setup = :(using Ark; include(string(dirname(pathof(Ark)), "/docs.jl"))), output = false
 world = World(
     Position => (sparse=true,),
-    Velocity => (storage=Storage{StructArray},),
+    Velocity => (storage=StructArray,),
     Health,
 )
 

@@ -17,15 +17,15 @@ GPU-shaped code on machines without a device.
 using CUDA
 
 world = World(
-    Position => (storage = Storage{GPUVector{:CUDA}},),
-    Velocity => (storage = Storage{GPUVector{:CUDA}},),
+    Position => (storage = GPUVector{:CUDA},),
+    Velocity => (storage = GPUVector{:CUDA},),
 )
 ```
 
 ```
 world = World(
-    Position => (storage = Storage{GPUVector{:CPU}},),
-    Velocity => (storage = Storage{GPUVector{:CPU}},),
+    Position => (storage = GPUVector{:CPU},),
+    Velocity => (storage = GPUVector{:CPU},),
 )
 ```
 """

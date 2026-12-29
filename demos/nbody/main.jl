@@ -14,9 +14,9 @@ const IS_CI = "CI" in keys(ENV)
 function nbody_simulation(n, dt, backend)
     T = (backend isa CPU) ? StructArray : GPUStructArray{:CUDA}
     world = World(
-        Position => (storage = Storage{T},),
-        Velocity => (storage = Storage{T},),
-        Mass => (storage = Storage{T},),
+        Position => (storage = T,),
+        Velocity => (storage = T,),
+        Mass => (storage = T,),
     )
 
     add_resource!(world, TimeStep(dt))

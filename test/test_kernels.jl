@@ -15,9 +15,9 @@ end
 @testset "KernelAbstractions kernels on the :CPU back-end" begin
     backend = CPU()
     world = TestWorld(
-        Position => (storage = Storage{GPUStructArray{:CPU}},),
-        Velocity => (storage = Storage{GPUStructArray{:CPU}},),
-        Health => (storage = Storage{GPUVector{:CPU}},),
+        Position => (storage = GPUStructArray{:CPU},),
+        Velocity => (storage = GPUStructArray{:CPU},),
+        Health => (storage = GPUVector{:CPU},),
     )
 
     n = 64

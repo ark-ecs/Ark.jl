@@ -35,8 +35,9 @@ features for the best performance.
 
 Components can be declared by type for default storage, or as `Component => traits`
 with a named tuple for custom traits. Relation components can likewise be declared
-directly as `Relation{ChildOf}` or with traits. The legacy `Component => Storage{T}`
-constructor form is not supported.
+directly as `Relation{ChildOf}` or with traits. The `storage` trait takes the storage
+type directly, such as `storage = Vector`; the `Component => Storage{T}` and
+`storage = Storage{T}` forms are not supported.
 
 ## Initial capacity
 

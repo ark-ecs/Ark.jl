@@ -1,8 +1,8 @@
 
 function setup_world_new_entity_1_soa(n::Int)
     world = World(
-        Position => (storage = Storage{StructArray},),
-        Velocity => (storage = Storage{StructArray},);
+        Position => (storage = StructArray,),
+        Velocity => (storage = StructArray,);
         boxed=BOXED,
     )
 
