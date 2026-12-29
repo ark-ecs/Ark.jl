@@ -46,10 +46,6 @@ end
 
 const _READONLY_MAX_DEPTH = 4
 
-function _is_readonly(@nospecialize(T::Type))::Bool
-    return _is_readonly(T, Val(true))
-end
-
 function _is_readonly(@nospecialize(T::Type), ::Val{EXCEPTIONS}) where {EXCEPTIONS}
     (T isa DataType && isconcretetype(T)) || return false
     seen = Type[]
