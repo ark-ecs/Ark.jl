@@ -50,7 +50,6 @@ function _is_readonly(@nospecialize(T::Type))::Bool
     return _is_readonly_impl(T, Val(true))
 end
 
-# The generated check disables hooks for its fast path; runtime checks keep them enabled.
 function _is_readonly_impl(@nospecialize(T::Type), ::Val{EXCEPTIONS}) where {EXCEPTIONS}
     (T isa DataType && isconcretetype(T)) || return false
     seen = Type[]
