@@ -1,3 +1,116 @@
+"""
+    Sparse
+
+Marks a component for sparse storage. Each value lives in its own heap-allocated
+`Ref` cell; archetype transitions move only the cell references, never the values.
+Use `Component => (sparse=true,)` in the [`World`](@ref) constructor.
+"""
+struct Sparse{C} <: AbstractVector{C}
+    refs::Vector{Base.RefValue{C}}
+end
+
+Sparse{C}() where {C} = Sparse{C}(Vector{Base.RefValue{C}}())
+Sparse(::Type{C}) where {C} = Sparse{C}()
+
+@inline function _sparse_ref(storage::Sparse, i::Integer)
+    @boundscheck checkbounds(storage.refs, i)
+    return @inbounds storage.refs[i]
+end
+@inline _sparse_get(storage::Sparse, i::Integer) = _sparse_ref(storage, i)[]
+
+@inline function _sparse_set!(storage::Sparse{C}, i::Integer, value) where {C}
+    @boundscheck checkbounds(storage.refs, i)
+    if isassigned(storage.refs, i)
+        _sparse_ref(storage, i)[] = value
+    else
+        storage.refs[i] = Base.RefValue{C}(value)
+    end
+    return value
+end
+
+function _push_sparse_ref!(storage::Sparse, ref::Base.RefValue{C}) where {C}
+    push!(storage.refs, ref)
+    return storage
+end
+
+Base.length(storage::Sparse) = length(storage.refs)
+Base.isempty(storage::Sparse) = isempty(storage.refs)
+Base.size(storage::Sparse) = (length(storage),)
+Base.empty!(storage::Sparse) = (empty!(storage.refs); storage)
+function Base.resize!(storage::Sparse{C}, n::Integer) where {C}
+    old_length = length(storage.refs)
+    resize!(storage.refs, n)
+    if n > old_length
+        for i in (old_length + 1):n
+            @inbounds storage.refs[i] = Base.RefValue{C}()
+        end
+    end
+    return storage
+end
+Base.sizehint!(storage::Sparse, n::Integer) = (sizehint!(storage.refs, n); storage)
+Base.IndexStyle(::Type{<:Sparse}) = IndexLinear()
+Base.eachindex(storage::Sparse) = Base.OneTo(length(storage))
+Base.firstindex(::Sparse) = 1
+Base.lastindex(storage::Sparse) = length(storage)
+
+@inline function Base.getindex(storage::Sparse, i::Integer)
+    return _sparse_get(storage, i)
+end
+
+"""
+    pointer(column::Sparse, row::Integer)
+
+Return the address of a sparse component value. The address is stable across
+archetype moves and row permutations, but is valid only while the component is
+attached. As with other Julia pointers, non-isbits values must not be dereferenced
+as raw memory.
+"""
+@inline function Base.pointer(storage::Sparse{C}, i::Integer) where {C}
+    return Base.unsafe_convert(Ptr{C}, _sparse_ref(storage, i))
+end
+
+@inline function Base.setindex!(storage::Sparse{C}, value, i::Integer) where {C}
+    return _sparse_set!(storage, i, value)
+end
+
+function Base.push!(storage::Sparse{C}, value) where {C}
+    push!(storage.refs, Base.RefValue{C}(value))
+    return storage
+end
+
+function Base.pop!(storage::Sparse)
+    ref = pop!(storage.refs)
+    return ref[]
+end
+
+function Base.fill!(storage::Sparse{C}, value) where {C}
+    for i in eachindex(storage)
+        _sparse_set!(storage, i, value)
+    end
+    return storage
+end
+
+function Base.iterate(storage::Sparse)
+    isempty(storage) && return nothing
+    return _sparse_get(storage, 1), 2
+end
+
+function Base.iterate(storage::Sparse, state::Int)
+    state > length(storage) && return nothing
+    return _sparse_get(storage, state), state + 1
+end
+
+# Moving or removing a sparse row transfers Ref cells, so the addresses of the
+# values themselves never change.
+function _swap_remove!(storage::Sparse, i::UInt32)::Bool
+    last_index = length(storage.refs)
+    swapped = i != last_index
+    if swapped
+        storage.refs[i], storage.refs[last_index] = storage.refs[last_index], storage.refs[i]
+    end
+    pop!(storage.refs)
+    return swapped
+end
 
 @inline _component_type(::Type{A}) where {A<:AbstractArray} = eltype(A)
 @inline _storage_array_type(::Type{A}) where {A<:AbstractArray} = A
@@ -172,6 +285,19 @@ function _move_component_data!(
     _swap_remove!(old_vec, row)
 end
 
+function _move_component_data!(
+    cols::Vector{Sparse{C}},
+    old_table::UInt32,
+    new_table::UInt32,
+    row::UInt32,
+) where {C}
+    @inbounds old_vec = cols[old_table]
+    @inbounds new_vec = cols[new_table]
+    _push_sparse_ref!(new_vec, _sparse_ref(old_vec, row))
+    _swap_remove!(old_vec, row)
+    return nothing
+end
+
 @generated function _move_component_data!(
     cols::Vector{A},
     old_table::UInt32,
@@ -264,6 +390,19 @@ function _copy_component_data_to_end!(
     return nothing
 end
 
+function _copy_component_data_to_end!(
+    cols::Vector{Sparse{C}},
+    old_table::UInt32,
+    new_table::UInt32,
+) where {C}
+    @inbounds old_vec = cols[old_table]
+    @inbounds new_vec = cols[new_table]
+    old_len = length(old_vec.refs)
+    start = length(new_vec.refs) - old_len + 1
+    copyto!(new_vec.refs, start, old_vec.refs, 1, old_len)
+    return nothing
+end
+
 function _copy_old_data!(new_vec::AbstractVector, old_vec::AbstractVector)
     copyto!(new_vec, length(new_vec) - length(old_vec) + 1, old_vec, 1, length(old_vec))
 end
@@ -338,6 +477,44 @@ end
 ) where {A<:AbstractArray}
     @inbounds col = cols[arch]
     _swap_indices!(col, i, j)
+end
+
+function _swap_component_data!(
+    cols::Vector{Sparse{C}},
+    arch::UInt32,
+    i::Int,
+    j::Int,
+) where {C}
+    @inbounds col = cols[arch]
+    col.refs[i], col.refs[j] = col.refs[j], col.refs[i]
+    return nothing
+end
+
+@inline function _permute_component_cycle!(
+    cols::Vector{Sparse{C}},
+    table::UInt32,
+    entities::Entities,
+    entity_index::Vector{_EntityIndex},
+    start::Int,
+) where {C}
+    @inbounds begin
+        col = cols[table]
+        tmp = col.refs[start]
+        row = start
+        while true
+            entity = entities[row]
+            index = entity_index[entity._id]
+            next_row = Int(index.row)
+            entity_index[entity._id] = _EntityIndex(UInt32(0), index.row)
+            if next_row == start
+                col.refs[row] = tmp
+                break
+            end
+            col.refs[row] = col.refs[next_row]
+            row = next_row
+        end
+    end
+    return nothing
 end
 
 @generated function _swap_component_data!(

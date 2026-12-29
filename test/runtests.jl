@@ -23,6 +23,7 @@ include("TestTypes.jl")
 
 const WORLD_SUITES = [
     "test_world.jl",
+    "test_sparse.jl",
     "test_cache.jl",
     "test_filter.jl",
     "test_query.jl",

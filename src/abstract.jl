@@ -29,7 +29,7 @@ struct Relation{T} end
 
 Marks component types for using `T` as a [storage](@ref component-storages) in the
 world constructor. Built-in storages include `Vector`, `StructArray`, `GPUVector`
-and `GPUStructArray`.
+and `GPUStructArray`. Sparse storage can be selected with `Component => (sparse=true,)`.
 
 If, during world construction, the storage mode is not specified, it defaults to `Storage{Vector}`.
 
@@ -40,7 +40,7 @@ In `StructArray` storages, mutable components are not allowed.
 ```jldoctest; setup = :(using Ark; include(string(dirname(pathof(Ark)), "/docs.jl"))), output = false
 world = World(
     Position,
-    Velocity => Storage{StructArray},
+    Velocity => (storage = Storage{StructArray},),
 )
 
 # output

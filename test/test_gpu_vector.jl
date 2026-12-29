@@ -1,9 +1,9 @@
 
 @testset "GPUVector components" begin
     w = TestWorld(
-        A => Storage{GPUVector{:CPU}},
-        B => Storage{GPUVector{:CPU}},
-        Relation{C} => Storage{GPUVector{:CPU}},
+        A => (storage = Storage{GPUVector{:CPU}},),
+        B => (storage = Storage{GPUVector{:CPU}},),
+        Relation{C} => (storage = Storage{GPUVector{:CPU}},),
     )
     e1 = new_entity!(w, (A(2.0), B(2.0)))
     @test get_components(w, e1, (A, B)) == (A(2.0), B(2.0))
@@ -84,7 +84,7 @@ end
     @test _gpuvector_hostwrap(gv.mem) === gv.mem
     @test_throws ArgumentError _gpuvector_hostwrap(1:3)
 
-    w = TestWorld(A => Storage{GPUVector{:CPU}})
+    w = TestWorld(A => (storage = Storage{GPUVector{:CPU}},))
     new_entity!(w, (A(1.0),))
     @test _storage_from_component(w, A) == GPUVector{:CPU,A,Vector{A}}
 end

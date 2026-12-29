@@ -102,7 +102,7 @@ end
 The World is the central storage for [entities](@ref Entities),
 [components](@ref Components) and [resources](@ref Resources).
 
-See the constructor [World](@ref World(::Union{Type,Pair}...; ::Int, ::Bool)) for details.
+See the constructor [World](@ref World) for details.
 """
 struct World{Storage<:_WorldStorage,State<:_WorldState} <: _AbstractWorld
     _stores::Storage
@@ -153,16 +153,48 @@ _storage(world::World) = getfield(world, :_stores)
 _state(world::World) = getfield(world, :_state)
 
 Base.@assume_effects :foldable function _world_type_params(comp_types::Tuple)
-    raw_types = map(arg -> arg isa Type ? arg : arg.first, comp_types)
+    raw_types = map(arg -> arg.first, comp_types)
     types = map(_unwrap_relation_type, raw_types)
-    storages = map(arg -> arg isa Type ? Storage{Vector} : arg.second, comp_types)
+    storages = map(arg -> arg.second, comp_types)
     relation_types = map(_unwrap_relation_type, filter(_declares_relation, raw_types))
     return (Tuple{types...}, Tuple{storages...}, Tuple{relation_types...})
 end
 
+function _storage_from_traits(traits::NamedTuple, default_storage=Storage{Vector})
+    unknown = setdiff(keys(traits), (:storage, :sparse))
+    isempty(unknown) || throw(ArgumentError("unknown component trait(s): $(join(unknown, ", "))"))
+
+    has_sparse = haskey(traits, :sparse)
+    sparse = get(traits, :sparse, false)
+    sparse isa Bool || throw(ArgumentError("the sparse component trait must be a Bool"))
+    has_storage = haskey(traits, :storage)
+    storage = get(traits, :storage, default_storage)
+    if storage isa Type && storage <: AbstractVector && !(storage <: Storage)
+        storage = Storage{storage}
+    end
+    storage isa Type && storage <: Storage ||
+        throw(ArgumentError("component storage must be Storage{T<:AbstractVector}"))
+
+    if storage === Storage{Sparse}
+        has_sparse && !sparse && throw(ArgumentError("Storage{Sparse} requires sparse=true"))
+        return Storage{Sparse}
+    elseif sparse
+        !has_storage ||
+            throw(ArgumentError("sparse storage cannot be combined with dense storage mode $storage"))
+        return Storage{Sparse}
+    end
+    return storage
+end
+
+_normalize_world_spec(arg::Pair{<:Type,<:NamedTuple}, default_storage::Type{<:Storage}=Storage{Vector}) =
+    arg.first => _storage_from_traits(arg.second, default_storage)
+_normalize_world_spec(arg::Type, default_storage::Type{<:Storage}=Storage{Vector}) = arg => default_storage
+
+const _WorldComponentSpec = Union{Type,Pair{<:Type,<:NamedTuple}}
+
 """
     World(
-        comp_types::Type...;
+        comp_types::Union{Type,Pair{<:Type,<:NamedTuple}}...;
         initial_capacity::Int=16,
         allow_mutable::Bool=false,
         boxed::Bool=false,
@@ -173,8 +205,11 @@ Creates a new, empty [`World`](@ref) for the given component types.
 All component types that will be used with the world must be specified.
 This allows Ark to use Julia's compile-time method generation to achieve the best performance.
 
-For each component type, an individual [storage mode](@ref component-storages) can be set.
-Relation components are declared in the constructor with [`Relation{T}`](@ref Relation).
+Components can be declared by type to use the default [storage mode](@ref component-storages),
+or as `Component => traits` with a named tuple for custom traits such as
+`Position => (sparse=true,)` and `Velocity => (storage=Storage{StructArray},)`.
+Relation components can likewise be declared as [`Relation{T}`](@ref Relation)
+or `Relation{T} => traits`. The legacy `Component => Storage{T}` form is not supported.
 
 Additional arguments can be used to allow mutable component types (forbidden by default and discouraged),
 to choose an initial capacity for entities in [archetypes](@ref Architecture) and to choose a world mode
@@ -208,9 +243,23 @@ A World with individually configured storage modes:
 
 ```jldoctest; setup = :(using Ark; include(string(dirname(pathof(Ark)), "/docs.jl"))), output = false
 world = World(
-    Position => Storage{StructArray},
-    Velocity => Storage{StructArray},
-    Health => Storage{Vector},
+    Position => (storage = Storage{StructArray},),
+    Velocity => (storage = Storage{StructArray},),
+    Health => (storage = Storage{Vector},),
+)
+
+# output
+
+World(entities=0, comp_types=(Position, Velocity, Health))
+```
+
+A World with a sparse component and a trait-configured dense component:
+
+```jldoctest; setup = :(using Ark; include(string(dirname(pathof(Ark)), "/docs.jl"))), output = false
+world = World(
+    Position => (sparse=true,),
+    Velocity => (storage=Storage{StructArray},),
+    Health,
 )
 
 # output
@@ -219,12 +268,13 @@ World(entities=0, comp_types=(Position, Velocity, Health))
 ```
 """
 function World(
-    comp_types::Union{Type,Pair{<:Type,<:Type}}...;
+    comp_types::_WorldComponentSpec...;
     initial_capacity::Int=16,
     allow_mutable=false,
     boxed::Bool=false,
 )
-    types, storages, relation_types = _world_type_params(comp_types)
+    normalized = map(_normalize_world_spec, comp_types)
+    types, storages, relation_types = _world_type_params(normalized)
     _World_from_types(
         Val{types}(),
         Val{storages}(),

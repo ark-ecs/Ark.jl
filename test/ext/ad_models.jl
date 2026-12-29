@@ -360,7 +360,7 @@ end
 
 function run_structarray(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
-    world = World(EPos{T} => Storage{StructArray}, EVel{T})
+    world = World(EPos{T} => (storage = Storage{StructArray},), EVel{T})
     for i in 1:20
         new_entity!(world, (EPos{T}(T(i) * alpha, T(i) * beta), EVel{T}(one(T), one(T))))
     end
@@ -584,7 +584,7 @@ end
 
 function run_gpu_cpu(args::AbstractVector{T}) where {T<:Number}
     alpha, beta = args
-    world = World(EPos{T} => Storage{GPUStructArray{:CPU}}, EVel{T} => Storage{GPUVector{:CPU}})
+    world = World(EPos{T} => (storage = Storage{GPUStructArray{:CPU}},), EVel{T} => (storage = Storage{GPUVector{:CPU}},))
     for i in 1:20
         new_entity!(world, (EPos{T}(T(i) * alpha, T(i) * beta), EVel{T}(one(T), one(T))))
     end
