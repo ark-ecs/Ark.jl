@@ -28,12 +28,12 @@ end
 
 @generated function _check_readonly_component(::Type{T}) where {T}
     # Exception hooks can only skip checks, so a structurally valid type stays valid.
-    if _is_readonly_impl(T, Val(false))
+    if _is_readonly(T, Val(false))
         return :($T)
     end
     message = "cannot mark $T as Const: not a valid read-only component type"
     return quote
-        if !_is_readonly($T)
+        if !_is_readonly($T, Val(true))
             throw(ArgumentError($message))
         end
         return $T
@@ -47,10 +47,10 @@ end
 const _READONLY_MAX_DEPTH = 4
 
 function _is_readonly(@nospecialize(T::Type))::Bool
-    return _is_readonly_impl(T, Val(true))
+    return _is_readonly(T, Val(true))
 end
 
-function _is_readonly_impl(@nospecialize(T::Type), ::Val{EXCEPTIONS}) where {EXCEPTIONS}
+function _is_readonly(@nospecialize(T::Type), ::Val{EXCEPTIONS}) where {EXCEPTIONS}
     (T isa DataType && isconcretetype(T)) || return false
     seen = Type[]
     level = Type[T]
