@@ -174,6 +174,20 @@ end
     @test Ark._is_exception_readonly(Int) == false
 end
 
+@testset "Const runtime exception validation" begin
+    struct RuntimeExceptionComponent
+        data::Vector{Int}
+    end
+
+    function Ark._is_exception_readonly(::Type{RuntimeExceptionComponent})
+        return true
+    end
+
+    @test !Ark._is_readonly(RuntimeExceptionComponent, Val(false))
+    @test Ark._is_readonly(RuntimeExceptionComponent, Val(true))
+    @test Const(RuntimeExceptionComponent) === Const{RuntimeExceptionComponent}
+end
+
 @testset "Query from filter preserves requested column order" begin
     world = TestWorld(Position, Velocity)
 
