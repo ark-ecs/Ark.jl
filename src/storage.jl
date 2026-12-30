@@ -3,13 +3,16 @@
 
 Marks a component for sparse storage. Each value lives in its own heap-allocated
 `Ref` cell; archetype transitions move only the cell references, never the values.
+Removed `isbits` cells are retained for reuse.
 Use `Component => (sparse=true,)` in the [`World`](@ref) constructor.
 """
 struct Sparse{C} <: AbstractVector{C}
     refs::Vector{Base.RefValue{C}}
+    free_refs::Vector{Base.RefValue{C}}
 end
 
-Sparse{C}() where {C} = Sparse{C}(Vector{Base.RefValue{C}}())
+Sparse{C}() where {C} = Sparse{C}(Vector{Base.RefValue{C}}(), Vector{Base.RefValue{C}}())
+Sparse{C}(refs::Vector{Base.RefValue{C}}) where {C} = Sparse{C}(refs, Vector{Base.RefValue{C}}())
 Sparse(::Type{C}) where {C} = Sparse{C}()
 
 @inline function _sparse_ref(storage::Sparse, i::Integer)
@@ -17,6 +20,28 @@ Sparse(::Type{C}) where {C} = Sparse{C}()
     return @inbounds storage.refs[i]
 end
 @inline _sparse_get(storage::Sparse, i::Integer) = _sparse_ref(storage, i)[]
+
+@generated function _sparse_zero_value(::Type{C}) where {C}
+    if isbitstype(C)
+        return QuoteNode(Base.RefValue{C}()[])
+    end
+    return nothing
+end
+
+@inline function _take_sparse_ref!(storage::Sparse{C}) where {C}
+    if isempty(storage.free_refs)
+        return Base.RefValue{C}()
+    end
+    return pop!(storage.free_refs)
+end
+
+@inline function _recycle_sparse_ref!(storage::Sparse{C}, ref::Base.RefValue{C}) where {C}
+    if isbitstype(C)
+        ref[] = _sparse_zero_value(C)
+        push!(storage.free_refs, ref)
+    end
+    return nothing
+end
 
 @inline function _sparse_set!(storage::Sparse{C}, i::Integer, value) where {C}
     @boundscheck checkbounds(storage.refs, i)
@@ -36,18 +61,39 @@ end
 Base.length(storage::Sparse) = length(storage.refs)
 Base.isempty(storage::Sparse) = isempty(storage.refs)
 Base.size(storage::Sparse) = (length(storage),)
-Base.empty!(storage::Sparse) = (empty!(storage.refs); storage)
+function Base.empty!(storage::Sparse{C}) where {C}
+    if isbitstype(C)
+        for ref in storage.refs
+            ref[] = _sparse_zero_value(C)
+        end
+        append!(storage.free_refs, storage.refs)
+    end
+    empty!(storage.refs)
+    return storage
+end
 function Base.resize!(storage::Sparse{C}, n::Integer) where {C}
+    n >= 0 || throw(ArgumentError("cannot resize a sparse storage to a negative length"))
     old_length = length(storage.refs)
+    if n < old_length
+        for i in (n + 1):old_length
+            @inbounds _recycle_sparse_ref!(storage, storage.refs[i])
+        end
+    end
     resize!(storage.refs, n)
     if n > old_length
         for i in (old_length + 1):n
-            @inbounds storage.refs[i] = Base.RefValue{C}()
+            @inbounds storage.refs[i] = _take_sparse_ref!(storage)
         end
     end
     return storage
 end
-Base.sizehint!(storage::Sparse, n::Integer) = (sizehint!(storage.refs, n); storage)
+function Base.sizehint!(storage::Sparse{C}, n::Integer) where {C}
+    sizehint!(storage.refs, n)
+    if isbitstype(C)
+        sizehint!(storage.free_refs, n)
+    end
+    return storage
+end
 Base.IndexStyle(::Type{<:Sparse}) = IndexLinear()
 Base.eachindex(storage::Sparse) = Base.OneTo(length(storage))
 Base.firstindex(::Sparse) = 1
@@ -74,13 +120,21 @@ end
 end
 
 function Base.push!(storage::Sparse{C}, value) where {C}
-    push!(storage.refs, Base.RefValue{C}(value))
+    if isempty(storage.free_refs)
+        ref = Base.RefValue{C}(value)
+    else
+        ref = pop!(storage.free_refs)
+        ref[] = value
+    end
+    push!(storage.refs, ref)
     return storage
 end
 
 function Base.pop!(storage::Sparse)
     ref = pop!(storage.refs)
-    return ref[]
+    value = ref[]
+    _recycle_sparse_ref!(storage, ref)
+    return value
 end
 
 function Base.fill!(storage::Sparse{C}, value) where {C}
@@ -109,6 +163,18 @@ function _swap_remove!(storage::Sparse, i::UInt32)::Bool
         storage.refs[i], storage.refs[last_index] = storage.refs[last_index], storage.refs[i]
     end
     pop!(storage.refs)
+    return swapped
+end
+
+# Unlike _swap_remove!, actual removal recycles the cell for future sparse values.
+function _remove_sparse_ref!(storage::Sparse, i::UInt32)::Bool
+    last_index = length(storage.refs)
+    swapped = i != last_index
+    if swapped
+        storage.refs[i], storage.refs[last_index] = storage.refs[last_index], storage.refs[i]
+    end
+    ref = pop!(storage.refs)
+    _recycle_sparse_ref!(storage, ref)
     return swapped
 end
 
@@ -398,8 +464,15 @@ function _copy_component_data_to_end!(
     @inbounds old_vec = cols[old_table]
     @inbounds new_vec = cols[new_table]
     old_len = length(old_vec.refs)
+    old_len == 0 && return nothing
     start = length(new_vec.refs) - old_len + 1
+    # The destination was resized with placeholder cells. Recycle those cells,
+    # then transfer ownership of the source cells instead of copying them.
+    for i in start:length(new_vec.refs)
+        @inbounds _recycle_sparse_ref!(new_vec, new_vec.refs[i])
+    end
     copyto!(new_vec.refs, start, old_vec.refs, 1, old_len)
+    empty!(old_vec.refs)
     return nothing
 end
 
@@ -422,6 +495,12 @@ end
 function _remove_component_data!(cols::Vector{A}, arch::UInt32, row::UInt32) where {A<:AbstractArray}
     @inbounds col = cols[arch]
     _swap_remove!(col, row)
+end
+
+@inline function _remove_component_data!(cols::Vector{Sparse{C}}, arch::UInt32, row::UInt32) where {C}
+    @inbounds col = cols[arch]
+    _remove_sparse_ref!(col, row)
+    return nothing
 end
 
 @generated function _remove_component_data!(

@@ -76,6 +76,33 @@ end
     @test non_isbits[1].v == [7]
 end
 
+@testset "Sparse storage cell reuse" begin
+    storage = Sparse{Position}()
+    push!(storage, Position(1, 2))
+    push!(storage, Position(3, 4))
+    first = storage.refs[1]
+    second = storage.refs[2]
+
+    @test pop!(storage) == Position(3, 4)
+    @test length(storage.free_refs) == 1
+    @test storage.free_refs[1] === second
+
+    resize!(storage, 2)
+    @test storage.refs[2] === second
+    @test storage[2] == Position(0, 0)
+    storage[2] = Position(5, 6)
+    @test storage[2] == Position(5, 6)
+
+    empty!(storage)
+    @test isempty(storage)
+    @test length(storage.free_refs) == 2
+    recycled = storage.free_refs[end]
+    push!(storage, Position(7, 8))
+    @test storage.refs[1] === recycled
+    @test storage[1] == Position(7, 8)
+    @test first !== second
+end
+
 @testset "Sparse component access and structural changes" begin
     world = TestWorld(Position => (sparse=true,), Velocity, Health => (sparse=true,))
     e1 = new_entity!(world, (Position(1, 2), Velocity(3, 4)))

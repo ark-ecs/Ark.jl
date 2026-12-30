@@ -35,8 +35,11 @@ end
 function setup_sparse_world_add_remove_1(n_entities::Int)
     world = World(Position => (sparse=true,), Velocity; boxed=BOXED)
     entities = [new_entity!(world, (Position(i, i * 2),)) for i in 1:n_entities]
+    # Warm the destination table before measuring, as in the dense benchmark.
     for entity in entities
         add_components!(world, entity, (Velocity(0, 0),))
+    end
+    for entity in entities
         remove_components!(world, entity, (Velocity,))
     end
     shuffle!(Xoshiro(42), entities)
