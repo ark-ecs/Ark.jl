@@ -26,10 +26,18 @@ struct Const{T}
     end
 end
 
-function _check_readonly_component(@nospecialize(T::Type))
-    _is_readonly(T) ||
-        throw(ArgumentError("cannot mark $T as Const: not a valid read-only component type"))
-    return T
+@generated function _check_readonly_component(::Type{T}) where {T}
+    # Exception hooks can only skip checks, so a structurally valid type stays valid.
+    if _is_readonly(T, Val(false))
+        return :($T)
+    end
+    message = "cannot mark $T as Const: not a valid read-only component type"
+    return quote
+        if !_is_readonly($T, Val(true))
+            throw(ArgumentError($message))
+        end
+        return $T
+    end
 end
 
 function _is_exception_readonly(::Type)
@@ -38,7 +46,7 @@ end
 
 const _READONLY_MAX_DEPTH = 4
 
-function _is_readonly(@nospecialize(T::Type))::Bool
+function _is_readonly(@nospecialize(T::Type), ::Val{EXCEPTIONS}) where {EXCEPTIONS}
     (T isa DataType && isconcretetype(T)) || return false
     seen = Type[]
     level = Type[T]
@@ -55,7 +63,9 @@ function _is_readonly(@nospecialize(T::Type))::Bool
             end
             (S isa DataType && isconcretetype(S)) || return false
             (S <: Ptr || S === Cstring) && return false
-            (S === String || S === Symbol || _is_exception_readonly(S)) && continue
+            if S === String || S === Symbol || (EXCEPTIONS && _is_exception_readonly(S))
+                continue
+            end
             ismutabletype(S) && return false
             if isprimitivetype(S)
                 S <: Union{Number,Char,Enum} || return false
