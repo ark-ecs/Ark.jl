@@ -128,6 +128,36 @@ end
     @test_throws ArgumentError resize!(storage, -1)
 end
 
+@testset "Sparse storage construction, indexing, and iteration" begin
+    storage = Sparse(Position)
+    @test storage isa Sparse{Position}
+    @test isempty(storage)
+    @test iterate(storage) === nothing
+    @test eachindex(storage) == Base.OneTo(0)
+    @test firstindex(storage) == 1
+    @test lastindex(storage) == 0
+
+    push!(storage, Position(1, 2))
+    push!(storage, Position(3, 4))
+    @test eachindex(storage) == Base.OneTo(2)
+    @test firstindex(storage) == 1
+    @test lastindex(storage) == 2
+
+    cells = copy(storage.refs)
+    @test fill!(storage, Position(5, 6)) === storage
+    @test storage[1] == Position(5, 6)
+    @test storage[2] == Position(5, 6)
+    @test all(storage.refs[i] === cells[i] for i in eachindex(storage))
+
+    value, state = iterate(storage)
+    @test value == Position(5, 6)
+    @test state == 2
+    value, state = iterate(storage, state)
+    @test value == Position(5, 6)
+    @test state == 3
+    @test iterate(storage, state) === nothing
+end
+
 @testset "Sparse component access and structural changes" begin
     world = TestWorld(Position => (sparse=true,), Velocity, Health => (sparse=true,))
     e1 = new_entity!(world, (Position(1, 2), Velocity(3, 4)))

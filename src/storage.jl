@@ -96,7 +96,7 @@ function Base.sizehint!(storage::Sparse{C}, n::Integer) where {C}
 end
 Base.IndexStyle(::Type{<:Sparse}) = IndexLinear()
 Base.eachindex(storage::Sparse) = Base.OneTo(length(storage))
-Base.firstindex(::Sparse) = 1
+Base.firstindex(storage::Sparse) = firstindex(storage.refs)
 Base.lastindex(storage::Sparse) = length(storage)
 
 @inline function Base.getindex(storage::Sparse, i::Integer)
