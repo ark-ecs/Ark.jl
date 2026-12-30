@@ -63,7 +63,6 @@ set_relations!
 ```@docs
 Storage
 Sparse
-Base.pointer(::Sparse, ::Integer)
 StructArray
 GPUVector
 GPUStructArray

@@ -2,7 +2,7 @@
     Sparse
 
 Marks a component for sparse storage. Each value lives in its own heap-allocated
-`Ref` cell; archetype transitions move only the cell references, never the values.
+`Ref` cell.
 Removed `isbits` cells are retained for reuse.
 Use `Component => (sparse=true,)` in the [`World`](@ref) constructor.
 """
@@ -103,18 +103,6 @@ Base.lastindex(storage::Sparse) = length(storage)
     return _sparse_get(storage, i)
 end
 
-"""
-    pointer(column::Sparse, row::Integer)
-
-Return the address of a sparse component value. The address is stable across
-archetype moves and row permutations, but is valid only while the component is
-attached. As with other Julia pointers, non-isbits values must not be dereferenced
-as raw memory.
-"""
-@inline function Base.pointer(storage::Sparse{C}, i::Integer) where {C}
-    return Base.unsafe_convert(Ptr{C}, _sparse_ref(storage, i))
-end
-
 @inline function Base.setindex!(storage::Sparse{C}, value, i::Integer) where {C}
     return _sparse_set!(storage, i, value)
 end
@@ -154,8 +142,7 @@ function Base.iterate(storage::Sparse, state::Int)
     return _sparse_get(storage, state), state + 1
 end
 
-# Moving or removing a sparse row transfers Ref cells, so the addresses of the
-# values themselves never change.
+# Moving or removing a sparse row transfers Ref cells.
 function _swap_remove!(storage::Sparse, i::UInt32)::Bool
     last_index = length(storage.refs)
     swapped = i != last_index

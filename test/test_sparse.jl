@@ -1,17 +1,5 @@
 using Random
 
-function _sparse_cell(world, entity, ::Type{T}) where {T}
-    index = _state(world)._entities[entity._id]
-    columns = _get_component_columns(_storage(world), T)
-    return columns[index.table].refs[index.row]
-end
-
-function _sparse_pointer(world, entity, ::Type{T}) where {T}
-    index = _state(world)._entities[entity._id]
-    columns = _get_component_columns(_storage(world), T)
-    return pointer(columns[index.table], index.row)
-end
-
 @testset "Sparse world construction" begin
     world = TestWorld(
         Position => (sparse=true,),
@@ -54,20 +42,14 @@ end
 @testset "Sparse storage interface" begin
     storage = Sparse{Position}()
     push!(storage, Position(1, 2))
-    cell = storage.refs[1]
-    address = pointer(storage, 1)
     storage[1] = Position(3, 4)
     @test storage[1] == Position(3, 4)
-    @test storage.refs[1] === cell
-    @test pointer(storage, 1) == address
     @test_throws BoundsError storage[0]
     @test_throws BoundsError storage[2]
-    @test_throws BoundsError pointer(storage, 2)
 
     resize!(storage, 2)
     storage[2] = Position(5, 6)
     @test storage[2] == Position(5, 6)
-    @test storage.refs[1] === cell
 
     non_isbits = Sparse{NoIsBits}()
     resize!(non_isbits, 1)
@@ -143,11 +125,9 @@ end
     @test firstindex(storage) == 1
     @test lastindex(storage) == 2
 
-    cells = copy(storage.refs)
     @test fill!(storage, Position(5, 6)) === storage
     @test storage[1] == Position(5, 6)
     @test storage[2] == Position(5, 6)
-    @test all(storage.refs[i] === cells[i] for i in eachindex(storage))
 
     value, state = iterate(storage)
     @test value == Position(5, 6)
@@ -163,18 +143,12 @@ end
     e1 = new_entity!(world, (Position(1, 2), Velocity(3, 4)))
     e2 = new_entity!(world, (Position(5, 6), Velocity(7, 8)))
 
-    cell = _sparse_cell(world, e1, Position)
-    address = _sparse_pointer(world, e1, Position)
     add_components!(world, e1, (Health(9),))
-    @test cell === _sparse_cell(world, e1, Position)
-    @test address == _sparse_pointer(world, e1, Position)
     @test get_components(world, e1, (Position, Velocity, Health)) ==
           (Position(1, 2), Velocity(3, 4), Health(9))
 
     set_components!(world, e1, (Position(10, 11), Health(12)))
     @test get_components(world, e1, (Position, Health)) == (Position(10, 11), Health(12))
-    @test cell === _sparse_cell(world, e1, Position)
-    @test address == _sparse_pointer(world, e1, Position)
 
     remove_components!(world, e1, (Velocity,))
     @test !has_components(world, e1, (Velocity,))
@@ -182,7 +156,6 @@ end
 
     copied = copy_entity!(world, e1)
     @test get_components(world, copied, (Position, Health)) == (Position(10, 11), Health(12))
-    @test _sparse_cell(world, copied, Position) !== cell
 
     add_components!(world, e1, (Velocity(13, 14),))
     @test get_components(world, e1, (Velocity,)) == (Velocity(13, 14),)
@@ -315,10 +288,8 @@ end
     parent1 = new_entity!(world, ())
     parent2 = new_entity!(world, ())
     child = new_entity!(world, (Position(1, 2), ChildOf() => parent1))
-    cell = _sparse_cell(world, child, ChildOf)
 
     set_relations!(world, child, (ChildOf => parent2,))
-    @test cell === _sparse_cell(world, child, ChildOf)
     @test get_relations(world, child, (ChildOf,)) == (parent2,)
     @test get_components(world, child, (Position,)) == (Position(1, 2),)
 
@@ -331,14 +302,12 @@ end
     world = TestWorld(Position => (sparse=true,), Velocity)
     entities = [new_entity!(world, (Position(i, i), Velocity(10i, 10i))) for i in 1:30]
     remove_entity!(world, entities[3])
-    cells = Dict(entity._id => _sparse_cell(world, entity, Position) for entity in entities if is_alive(world, entity))
 
     shuffle_entities!(Xoshiro(42), world, Filter(world, (Position, Velocity)))
     for entity in entities
         is_alive(world, entity) || continue
         position, velocity = get_components(world, entity, (Position, Velocity))
         @test position.x * 10 == velocity.dx
-        @test cells[entity._id] === _sparse_cell(world, entity, Position)
     end
 
     sort_entities!(world, Filter(world, (Position, Velocity)); by=entity -> entity._id)
@@ -346,7 +315,6 @@ end
         for i in eachindex(entities_in_order)
             entity = entities_in_order[i]
             @test positions[i].x * 10 == velocities[i].dx
-            @test cells[entity._id] === _sparse_cell(world, entity, Position)
         end
     end
 
@@ -355,6 +323,5 @@ end
         is_alive(world, entity) || continue
         position, velocity = get_components(world, entity, (Position, Velocity))
         @test position.x * 10 == velocity.dx
-        @test cells[entity._id] === _sparse_cell(world, entity, Position)
     end
 end

@@ -142,12 +142,10 @@ For these columns, Ark offers storage types for both CPU anf GPU computing by de
 
 #### Sparse storage
 
-Sparse storage keeps each component value in its own `Ref` cell. Archetype
-transitions move only the cell references, so a component's address remains
-stable when an entity changes tables or rows. Adding and removing a sparse
-component still changes the entity's archetype. Queries and filters therefore
-keep their usual table-based behavior, while sparse query access can be slower
-than dense storage.
+Sparse storage keeps each component value in its own `Ref` cell. Adding and
+removing a sparse component still changes the entity's archetype. Queries and
+filters therefore keep their usual table-based behavior, while sparse query
+access can be slower than dense storage.
 
 Select sparse storage with the `sparse` component trait:
 
@@ -170,8 +168,6 @@ storage cannot be combined with an explicitly dense storage mode. Components and
 `Component => traits` form for custom traits. Use raw storage types such as
 `storage = Vector` or `storage = StructArray`; the `Component => Storage{T}` and
 `storage = Storage{T}` forms are not supported.
-`pointer(column, row)` can be used to obtain a sparse value's stable address
-while the component is attached; the pointer must not be used after removal.
 
 ### GPU Storages
 
