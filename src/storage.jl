@@ -13,7 +13,6 @@ mutable struct Sparse{C} <: AbstractVector{C}
 end
 
 Sparse{C}() where {C} = Sparse{C}(Entity[], C[], Int[], Bool[])
-Sparse(::Type{C}) where {C} = Sparse{C}()
 
 _is_sparse_storage(::Type{A}) where {A} = A <: Sparse
 _storage_container_type(::Type{A}) where {A} = A <: Sparse ? A : Vector{A}
@@ -92,19 +91,8 @@ function _sparse_ensure_entity!(storage::Sparse{C}, entity::Entity) where {C}
 end
 
 @inline function _sparse_set!(storage::Sparse, entity::Entity, value)
-    i = _sparse_find(storage, entity)
-    if i == 0
-        i, _ = _sparse_ensure_entity!(storage, entity)
-    end
+    i, _ = _sparse_ensure_entity!(storage, entity)
     return _sparse_set_at!(storage, i, value)
-end
-
-function _sparse_move_value!(storage::Sparse, i::Int, last::Int)
-    if @inbounds storage.assigned[last]
-        @inbounds storage.values[i] = storage.values[last]
-    end
-    @inbounds storage.assigned[i] = storage.assigned[last]
-    return nothing
 end
 
 function _sparse_remove_at!(storage::Sparse, i::Int)
@@ -117,7 +105,10 @@ function _sparse_remove_at!(storage::Sparse, i::Int)
     if i != last
         moved = @inbounds storage.entities[last]
         @inbounds storage.entities[i] = moved
-        _sparse_move_value!(storage, i, last)
+        if @inbounds storage.assigned[last]
+            @inbounds storage.values[i] = storage.values[last]
+        end
+        @inbounds storage.assigned[i] = storage.assigned[last]
         @inbounds storage.indices[_sparse_slot(moved)] = i
     end
     @inbounds storage.indices[_sparse_slot(removed)] = 0
