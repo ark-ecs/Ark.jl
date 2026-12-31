@@ -163,12 +163,16 @@ World(entities=0, comp_types=(Position, Velocity, Health))
 ```
 
 The named-tuple form accepts `sparse` and `storage`; omitted traits use their
-defaults. `storage = Sparse` is the direct equivalent of `sparse=true`; sparse
-storage cannot be combined with an explicitly dense storage mode. Components and
+defaults. `sparse=true` uses `Vector` values by default. It can be combined with
+`storage=Vector` or `storage=StructArray` to select the sparse value container.
+`storage = Sparse` is the direct equivalent of the default sparse Vector storage.
+Other storage modes cannot be combined with `sparse=true`. Components and
 `Relation{T}` declarations can use bare types for default storage or the
 `Component => traits` form for custom traits. Use raw storage types such as
 `storage = Vector` or `storage = StructArray`; the `Component => Storage{T}` and
 `storage = Storage{T}` forms are not supported.
+As with dense StructArray storage, fieldless and mutable components are not
+supported when `storage=StructArray` is used as the sparse value container.
 
 ### GPU Storages
 

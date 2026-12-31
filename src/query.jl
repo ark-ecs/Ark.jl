@@ -744,9 +744,9 @@ Base.IteratorSize(::Type{<:Query}) = Base.HasLength()
         storage_type = storage_array_types[i]
         base_view = if storage_type <: Sparse
             if fieldcount(comp_types[i]) == 0
-                :(_sparse_view_type($T))
+                :(_sparse_view_type($storage_type))
             else
-                :(_FieldsViewable_type(_sparse_view_type($T)))
+                :(_FieldsViewable_type(_sparse_view_type($storage_type)))
             end
         elseif storage_type <: GPUVector
             :(_gpuvectorview_type($storage_type))

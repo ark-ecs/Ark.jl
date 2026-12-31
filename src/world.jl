@@ -181,11 +181,15 @@ function _storage_from_traits(traits::NamedTuple, default_storage=Storage{Vector
 
     if storage === Storage{Sparse}
         has_sparse && !sparse && throw(ArgumentError("storage = Sparse requires sparse=true"))
-        return Storage{Sparse}
+        return Storage{_SparseStorage{Vector}}
     elseif sparse
-        !has_storage ||
-            throw(ArgumentError("sparse storage cannot be combined with dense storage mode $storage"))
-        return Storage{Sparse}
+        if storage === Storage{Vector}
+            return Storage{_SparseStorage{Vector}}
+        elseif storage === Storage{StructArray}
+            return Storage{_SparseStorage{StructArray}}
+        else
+            throw(ArgumentError("sparse=true supports only Vector or StructArray value containers, got $storage"))
+        end
     end
     return storage
 end
@@ -215,7 +219,8 @@ or as `Component => traits` with a named tuple for custom traits such as
 Relation components can likewise be declared as [`Relation{T}`](@ref Relation)
 or `Relation{T} => traits`. The `storage` trait takes the storage type directly,
 for example `storage = Vector`. The `Component => Storage{T}` and
-`storage = Storage{T}` forms are not supported.
+`storage = Storage{T}` forms are not supported. With `sparse=true`, `storage`
+can select the `Vector` or `StructArray` value container.
 
 Additional arguments can be used to allow mutable component types (forbidden by default and discouraged),
 to choose an initial capacity for entities in [archetypes](@ref Architecture) and to choose a world mode
@@ -1016,8 +1021,10 @@ end
                 ),
             )
         end
-        if (mode <: Storage{StructArray} || mode <: Storage{<:GPUStructArray}) &&
-           fieldcount(T) == 0
+        uses_struct_array = mode <: Storage{StructArray} ||
+                            mode <: Storage{_SparseStorage{StructArray}} ||
+                            mode <: Storage{<:GPUStructArray}
+        if uses_struct_array && fieldcount(T) == 0
             throw(
                 ArgumentError("can't use $(mode) for $(nameof(T)) because it has no fields"),
             )
@@ -1027,7 +1034,9 @@ end
     # Immutability checks
     for (T, mode) in zip(types, storage_val_types)
         if ismutabletype(T)
-            if mode <: Storage{StructArray} || mode <: Storage{<:GPUStructArray}
+            if mode <: Storage{StructArray} ||
+               mode <: Storage{_SparseStorage{StructArray}} ||
+               mode <: Storage{<:GPUStructArray}
                 throw(
                     ArgumentError("Component type $(nameof(T)) must be immutable because it uses StructArray storage"),
                 )

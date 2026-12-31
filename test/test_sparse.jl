@@ -8,7 +8,7 @@ using Random
         Health => (sparse=false,),
     )
     @test world isa World
-    @test _storage_from_component(world, Position) === Sparse{Position}
+    @test _storage_from_component(world, Position) === Sparse{Position,Vector{Position}}
     @test !(_storage_from_component(world, Velocity) <: Sparse)
 
     @test TestWorld(Position => (storage = Sparse,)) isa World
@@ -16,6 +16,12 @@ using Random
     @test TestWorld(Position, Velocity => (storage = StructArray,), Health => (sparse=true,)) isa World
     explicit_vector = TestWorld(Position => (storage=Vector,))
     @test _storage_from_component(explicit_vector, Position) === Vector{Position}
+    sparse_vector = TestWorld(Position => (sparse=true, storage=Vector,))
+    sparse_structarray = TestWorld(Position => (sparse=true, storage=StructArray,))
+    @test _storage_from_component(sparse_vector, Position) === Sparse{Position,Vector{Position}}
+    @test _storage_from_component(sparse_structarray, Position) === Sparse{Position,_StructArray_type(Position)}
+    @test typeof(TestWorld(Position => (sparse=true,))) == typeof(sparse_vector)
+    @test TestWorld(Position => (sparse=true, storage=Sparse,)) isa World
     @test typeof(TestWorld(Position, Velocity)) ==
           typeof(TestWorld(Position, Velocity => (sparse=false,)))
     @test typeof(TestWorld(Position => (storage = Vector,))) ==
@@ -34,8 +40,10 @@ using Random
 
     @test_throws ArgumentError TestWorld(Position => (unknown=true,))
     @test_throws ArgumentError TestWorld(Position => (sparse=1,))
-    @test_throws ArgumentError TestWorld(Position => (sparse=true, storage=StructArray))
-    @test_throws ArgumentError TestWorld(Position => (sparse=true, storage=Vector))
+    @test_throws ArgumentError TestWorld(Dummy => (sparse=true, storage=StructArray,))
+    @test_throws ArgumentError TestWorld(MutableComponent => (sparse=true, storage=StructArray,); allow_mutable=true)
+    @test_throws ArgumentError TestWorld(Position => (sparse=true, storage=GPUVector{:CPU},))
+    @test_throws ArgumentError TestWorld(Position => (sparse=true, storage=GPUStructArray{:CPU},))
     @test_throws ArgumentError TestWorld(Position => (sparse=false, storage=Sparse))
 end
 
@@ -341,4 +349,83 @@ end
         position, velocity = get_components(world, entity, (Position, Velocity))
         @test position.x * 10 == velocity.dx
     end
+end
+
+@testset "Sparse StructArray value container" begin
+    storage = Sparse{Position,_StructArray_type(Position)}()
+    @test storage.values isa StructArray
+    e1 = _new_entity(1, 0)
+    e2 = _new_entity(2, 0)
+    storage[e1] = Position(1, 2)
+    storage[e2] = Position(3, 4)
+    @test storage[1] == Position(1, 2)
+    @test storage.entities[1] == e1
+    @test storage.values[1] == Position(1, 2)
+    @test pop!(storage) == Position(3, 4)
+    @test !Ark._sparse_has(storage, e2)
+    @test storage[e1] == Position(1, 2)
+    empty!(storage)
+    @test isempty(storage)
+    sizehint!(storage, 8)
+    @test isempty(storage)
+
+    non_isbits = Sparse{NoIsBits,_StructArray_type(NoIsBits)}()
+    entity = _new_entity(10, 0)
+    Ark._sparse_ensure_entity!(non_isbits, entity)
+    @test_throws UndefRefError non_isbits[entity]
+    non_isbits[entity] = NoIsBits([7])
+    @test non_isbits[entity].v == [7]
+end
+
+@testset "Sparse StructArray world operations" begin
+    world = TestWorld(
+        Position => (sparse=true, storage=StructArray,),
+        Velocity => (storage=StructArray,),
+        Health => (sparse=true, storage=StructArray,),
+    )
+    e1 = new_entity!(world, (Position(1, 2), Velocity(3, 4), Health(5)))
+    e2 = new_entity!(world, (Position(5, 6), Velocity(7, 8)))
+    @test get_components(world, e1, (Position, Velocity, Health)) ==
+          (Position(1, 2), Velocity(3, 4), Health(5))
+    add_components!(world, e2, (Health(9),))
+    @test get_components(world, e2, (Health,)) == (Health(9),)
+    remove_components!(world, e1, (Health,))
+    @test !has_components(world, e1, (Health,))
+    copied = copy_entity!(world, e1)
+    @test get_components(world, copied, (Position, Velocity)) == (Position(1, 2), Velocity(3, 4))
+
+    for (_, positions) in Query(world, (Const(Position),))
+        @test positions isa ReadOnly
+        @test_throws Exception setindex!(positions, Position(0, 0), 1)
+    end
+    for (entities, positions) in Query(world, (Position,))
+        @unpack entities, (x, y) = (entities, positions)
+        x .+= 1
+    end
+    @test get_components(world, e1, (Position,))[1] == Position(2, 2)
+    @test get_components(world, e2, (Position,))[1] == Position(6, 6)
+    @test get_components(world, copied, (Position,))[1] == Position(2, 2)
+
+    new_entities!(world, 2, (Position, Velocity, Health)) do (entities, positions, velocities, healths)
+        for i in eachindex(entities)
+            positions[i] = Position(i, i + 1)
+            velocities[i] = Velocity(i, i + 1)
+            healths[i] = Health(i)
+        end
+    end
+    @test count_entities(world, Filter(world, (Position, Velocity, Health))) == 3
+    remove_entities!(world, Filter(world, (Position, Velocity, Health)))
+    @test count_entities(world, Filter(world, (Position,))) == 2
+    reset!(world)
+    @test isempty(_get_component_columns(_storage(world), Position))
+end
+
+@testset "Sparse StructArray copy modes" begin
+    world = TestWorld(NoIsBits => (sparse=true, storage=StructArray,))
+    entity = new_entity!(world, (NoIsBits([1, 2]),))
+    value = get_components(world, entity, (NoIsBits,))[1]
+    ref_copy = copy_entity!(world, entity; mode=:ref)
+    deep_copy = copy_entity!(world, entity; mode=:deepcopy)
+    @test get_components(world, ref_copy, (NoIsBits,))[1].v === value.v
+    @test get_components(world, deep_copy, (NoIsBits,))[1].v !== value.v
 end
