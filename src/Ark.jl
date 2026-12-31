@@ -35,6 +35,7 @@ include("registry.jl")
 include("pool.jl")
 include("lock.jl")
 include("world.jl")
+include("isa.jl")
 include("observer.jl")
 include("filter.jl")
 include("query.jl")
@@ -84,6 +85,7 @@ export AddComponentsCommand, RemoveComponentsCommand, ExchangeComponentsCommand
 export SetComponentsCommand, SetRelationsCommand
 
 export Relation
+export IsA
 
 export Storage, StructArray, GPUStructArray, GPUVector
 

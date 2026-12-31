@@ -632,6 +632,16 @@ function _set_relations_table!(
     targets::Tuple{Vararg{Entity}},
     has_fn::Bool,
 ) where {Fn,Storage<:_WorldStorage}
+    isa_id = _isa_id(state)
+    if isa_id != 0
+        for (rel, trg) in zip(relations, targets)
+            if rel == isa_id
+                for i in batch.start_idx:batch.end_idx
+                    _check_isa_cycle!(state, batch.table.entities[i], isa_id, trg)
+                end
+            end
+        end
+    end
     new_relations, changed, mask = _get_exchange_targets(state, batch.table, relations, targets)
     if !changed
         empty!(new_relations)
@@ -769,6 +779,19 @@ end
 
     world_has_rel = Val{_has_relations(relation_types)}()
     adds_relations = !isempty(rel_types)
+
+    isa_pos = findfirst(T -> T === IsA, rel_types)
+    if isa_pos !== nothing
+        isa_id = _isa_component_id(_schema_storage_types(Storage), relation_types)
+        push!(
+            exprs,
+            quote
+                for _i in batch.start_idx:batch.end_idx
+                    _check_isa_cycle!(world_state, batch.table.entities[_i], $isa_id, targets[$isa_pos])
+                end
+            end,
+        )
+    end
 
     push!(
         exprs,

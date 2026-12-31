@@ -7,6 +7,9 @@ struct _MaskFilter{M,K}
     id::Base.RefValue{UInt32}
     has_excluded::Bool
     exclusive::Bool
+    # Bits of `mask` that may be satisfied through IsA inheritance: the
+    # `with` components. Required (base tuple) components must be owned.
+    inheritable_mask::_Mask{M}
 end
 
 _is_cached(f::_MaskFilter) = f.id[] > 0
@@ -28,6 +31,14 @@ function _register_filter!(
     state,
     filter::F,
 ) where {F<:_MaskFilter}
+    # Cached filters snapshot the set of matching tables at registration
+    # and on table creation, based on the table's own mask. Inheritance
+    # depends on the current IsA target's components, which can change
+    # without any table for the child being created, so cached filters
+    # would silently go stale. IsA worlds must use unregistered filters.
+    if _isa_id(state) != 0
+        throw(ArgumentError("registered filters are not supported in worlds declaring Relation{IsA}; use unregistered Filter/Query"))
+    end
     # TODO: re-enable this check in case re-registration is allowed.
     #if _is_cached(filter)
     #    throw(InvalidStateException("filter is already registered to the cache", :filter_registered))

@@ -186,6 +186,20 @@ function _has_relations(declared_relations::Type{<:Tuple})
     return fieldcount(declared_relations) > 0
 end
 
+# Compile-time detection of the special IsA relation. Returns the component id
+# of `IsA` in the world storage, or 0 if the world does not declare
+# `Relation{IsA}`. Used in @generated functions so worlds without IsA compile
+# to exactly the same code as before. Takes the storage and relation type
+# tuples directly so it can live in util.jl (before _WorldStorage is defined).
+function _isa_component_id(::Type{CS}, ::Type{RT}) where {CS,RT}
+    for T in fieldtypes(RT)
+        if T === IsA
+            return _component_index(CS, IsA)
+        end
+    end
+    return 0
+end
+
 @inline @generated function _relation_types_and_targets(
     relations::Tuple{Vararg{Any,N}},
 ) where {N}

@@ -168,6 +168,7 @@ end
             Base.RefValue{UInt32}(UInt32(0)),
             $(has_excluded),
             $exclusive,
+            $(_Mask{M}(with_ids...)),
         )
         return filter_type, mask_filter
     end
@@ -190,13 +191,21 @@ end
 
 macro _each_matching_table(world_state, filter, archetypes, archetypes_hot, table, action)
     esc(quote
+        isa_id = _isa_id($(world_state))
         for i in eachindex($(archetypes))
             archetype_hot = @inbounds $(archetypes_hot)[i]
-            if !_matches($(filter), archetype_hot)
+            # With IsA, a table may match through its prototype even when
+            # the archetype mask does not, so the mask pre-check is only
+            # valid for worlds without IsA.
+            if isa_id == 0 && !_matches($(filter), archetype_hot)
                 continue
             end
 
             if !archetype_hot.has_relations
+                # Non-relation archetypes can never inherit.
+                if !_matches($(filter), archetype_hot)
+                    continue
+                end
                 table_id = archetype_hot.table
                 $table = @inbounds $(world_state)._tables[Int(table_id)]
                 if !isempty($table.entities)
@@ -212,9 +221,16 @@ macro _each_matching_table(world_state, filter, archetypes, archetypes_hot, tabl
 
             tables = _get_tables($(world_state), archetype, $(filter).relations)
             for table_id in tables
-                # TODO we can probably optimize here if exactly one relation in archetype and one queried.
                 $table = @inbounds $(world_state)._tables[Int(table_id)]
-                if !isempty($table.entities) && _matches($(world_state)._relations, $table, $(filter).relations)
+                if isempty($table.entities)
+                    continue
+                end
+                if isa_id == 0
+                    # TODO we can probably optimize here if exactly one relation in archetype and one queried.
+                    if _matches($(world_state)._relations, $table, $(filter).relations)
+                        $action
+                    end
+                elseif _table_matches_filter($(world_state), $(filter), $table, isa_id)
                     $action
                 end
             end
