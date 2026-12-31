@@ -142,10 +142,11 @@ For these columns, Ark offers storage types for both CPU anf GPU computing by de
 
 #### Sparse storage
 
-Sparse storage keeps each component value in its own `Ref` cell. Adding and
-removing a sparse component still changes the entity's archetype. Queries and
-filters therefore keep their usual table-based behavior, while sparse query
-access can be slower than dense storage.
+Sparse storage keeps component values in entity-keyed sparse sets. Lookup and
+mutation use entity identity rather than the entity's row in a table. Queries
+use entity-based views, so iteration remains consistent when tables or rows
+change. Ark's existing archetype and filter behavior is preserved, while sparse
+query access can be slower than dense storage.
 
 Select sparse storage with the `sparse` component trait:
 

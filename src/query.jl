@@ -138,7 +138,7 @@ function _Query_from_filter_expr(@nospecialize(W::Type{<:World}), @nospecialize(
     QS = Tuple{query_storage_types...}
     output_optional_ids = Int[i for i in eachindex(output_ids) if _get_bit(query_optional_mask, output_ids[i])]
     output_optional_mask = _Mask{M}(output_optional_ids...)
-    CT = Tuple{map(A -> Vector{A}, query_storage_types)...}
+    CT = Tuple{map(_storage_container_type, query_storage_types)...}
     query_storages = Expr(:tuple)
     query_empties = Expr(:tuple)
     for id in output_ids
@@ -446,17 +446,21 @@ end
     throw(ArgumentError(lazy"entity has no $T component"))
 end
 
-@inline function _has_query_component(cols::Vector{A}, idx::_EntityIndex) where {A<:AbstractArray}
+@inline function _has_query_component(cols::Vector{A}, idx::_EntityIndex, ::Entity) where {A<:AbstractArray}
     table = Int(idx.table)
     return table <= length(cols) && length(@inbounds cols[table]) >= idx.row
 end
 
+@inline _has_query_component(storage::Sparse, ::_EntityIndex, entity::Entity) =
+    _sparse_has(storage, entity)
+
 @inline function _check_query_component(
-    cols::Vector{A},
+    cols,
     idx::_EntityIndex,
     ::Type{T},
-) where {A<:AbstractArray,T}
-    if !_has_query_component(cols, idx)
+    entity::Entity,
+) where {T}
+    if !_has_query_component(cols, idx, entity)
         _throw_missing_query_component(T)
     end
     return nothing
@@ -517,9 +521,9 @@ end
 
         push!(exprs, :($cols_sym = q._storages[$(indices[i])]))
         if !Unchecked && _get_bit(OF, indices[i])
-            push!(exprs, :(_check_query_component($cols_sym, idx, $(types[i]))))
+            push!(exprs, :(_check_query_component($cols_sym, idx, $(types[i]), entity)))
         end
-        push!(exprs, :($val_sym = _get_component($cols_sym, idx.table, idx.row)))
+        push!(exprs, :($val_sym = _get_component($cols_sym, idx.table, idx.row, entity)))
     end
 
     vals = Symbol[Symbol("v", i) for i in eachindex(types)]
@@ -561,7 +565,7 @@ end
     push!(exprs, :(@inbounds idx = q._world_state._entities[entity._id]))
 
     checked_indices = Unchecked ? indices : Int[index for index in indices if _get_bit(OF, index)]
-    checks = Expr[:(_has_query_component(q._storages[$index], idx)) for index in checked_indices]
+    checks = Expr[:(_has_query_component(q._storages[$index], idx, entity)) for index in checked_indices]
     check_expr = isempty(checks) ? :(true) : foldr((a, b) -> Expr(:&&, a, b), checks)
 
     if !Unchecked
@@ -621,9 +625,9 @@ end
 
         push!(exprs, :($cols_sym = q._storages[$(indices[i])]))
         if !Unchecked && _get_bit(OF, indices[i])
-            push!(exprs, :(_check_query_component($cols_sym, idx, $(types[i]))))
+            push!(exprs, :(_check_query_component($cols_sym, idx, $(types[i]), entity)))
         end
-        push!(exprs, :(_set_component!($cols_sym, idx.table, idx.row, values[$i])))
+        push!(exprs, :(_set_component!($cols_sym, idx.table, idx.row, entity, values[$i])))
     end
 
     push!(exprs, Expr(:return, :values))
@@ -667,13 +671,25 @@ end
         col_sym = Symbol("col", i)
         vec_sym = Symbol("vec", i)
         push!(exprs, :(@inbounds $stor_sym = q._storages[$i]))
+        if storage_array_types[i] <: Sparse
+            push!(exprs, :($col_sym = _column_at($stor_sym, table.id)))
+            fields = fieldcount(comp_types[i]) != 0
+            readonly = _get_bit(RO, i)
+            optional = _get_bit(OF, i)
+            push!(exprs, :(
+                $vec_sym = _sparse_query_view(
+                    $col_sym, entities, Val($fields), Val($readonly), Val($optional),
+                )
+            ))
+            continue
+        end
         if _get_bit(OF, i)
             push!(
                 exprs,
                 :($col_sym = _column_or_empty($stor_sym, (@inbounds q._empty_storages[$i]), table.id)),
             )
         else
-            push!(exprs, :(@inbounds $col_sym = $stor_sym[table.id]))
+            push!(exprs, :($col_sym = _column_at($stor_sym, table.id)))
         end
 
         view_expr = if storage_array_types[i] <: GPUVector
@@ -726,7 +742,13 @@ Base.IteratorSize(::Type{<:Query}) = Base.HasLength()
         T = comp_types[i]
 
         storage_type = storage_array_types[i]
-        base_view = if storage_type <: GPUVector
+        base_view = if storage_type <: Sparse
+            if fieldcount(comp_types[i]) == 0
+                :(_sparse_view_type($T))
+            else
+                :(_FieldsViewable_type(_sparse_view_type($T)))
+            end
+        elseif storage_type <: GPUVector
             :(_gpuvectorview_type($storage_type))
         elseif fieldcount(comp_types[i]) == 0
             :(SubArray{$T,1,$storage_type,Tuple{Base.Slice{Base.OneTo{Int}}},IndexStyle($storage_type) == IndexLinear()})

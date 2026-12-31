@@ -456,7 +456,7 @@ end
     )
     @test table_index == (2, false)
 
-    entity, index = _create_entity!(_state(world), table_index[1])
+    entity, index = _create_entity!(_state(world), _storage(world), table_index[1])
     push!(_component_storage(world, Position).data[table_index[1]], Position(0, 0))
     push!(_component_storage(world, Velocity).data[table_index[1]], Velocity(0, 0))
     @test entity == _new_entity(2, 0)
@@ -464,7 +464,7 @@ end
     @test _state(world)._entities == [_EntityIndex(typemax(UInt32), 0), _EntityIndex(table_index[1], UInt32(1))]
 
     remove_entity!(world, entity)
-    entity, index = _create_entity!(_state(world), table_index[1])
+    entity, index = _create_entity!(_state(world), _storage(world), table_index[1])
     push!(_component_storage(world, Position).data[table_index[1]], Position(0, 0))
     push!(_component_storage(world, Velocity).data[table_index[1]], Velocity(0, 0))
     @test entity == _new_entity(2, 1)

@@ -41,101 +41,67 @@ end
 
 @testset "Sparse storage interface" begin
     storage = Sparse{Position}()
-    push!(storage, Position(1, 2))
-    storage[1] = Position(3, 4)
-    @test storage[1] == Position(3, 4)
-    @test_throws BoundsError storage[0]
-    @test_throws BoundsError storage[2]
+    e1 = _new_entity(1, 0)
+    e2 = _new_entity(2, 0)
 
-    resize!(storage, 2)
-    storage[2] = Position(5, 6)
-    @test storage[2] == Position(5, 6)
-
-    non_isbits = Sparse{NoIsBits}()
-    resize!(non_isbits, 1)
-    @test_throws UndefRefError non_isbits[1]
-    non_isbits[1] = NoIsBits([7])
-    @test non_isbits[1].v == [7]
-
-    sizehint!(non_isbits, 1)
-    popped = pop!(non_isbits)
-    @test popped.v == [7]
-    @test isempty(non_isbits.free_refs)
-
-    resize!(non_isbits, 1)
-    non_isbits[1] = NoIsBits([8])
-    empty!(non_isbits)
-    @test isempty(non_isbits)
-    @test isempty(non_isbits.free_refs)
-    resize!(non_isbits, 1)
-    @test_throws UndefRefError non_isbits[1]
-
-    @test Ark._sparse_zero_value(NoIsBits) === nothing
-
-    undefined_refs = Vector{Base.RefValue{Position}}(undef, 1)
-    undefined_storage = Sparse{Position}(undefined_refs)
-    undefined_storage[1] = Position(7, 8)
-    @test undefined_storage[1] == Position(7, 8)
-end
-
-@testset "Sparse storage cell reuse" begin
-    storage = Sparse{Position}()
-    push!(storage, Position(1, 2))
-    push!(storage, Position(3, 4))
-    first = storage.refs[1]
-    second = storage.refs[2]
-
-    @test pop!(storage) == Position(3, 4)
-    @test length(storage.free_refs) == 1
-    @test storage.free_refs[1] === second
-
-    resize!(storage, 2)
-    @test storage.refs[2] === second
-    @test storage[2] == Position(0, 0)
-    storage[2] = Position(5, 6)
-    @test storage[2] == Position(5, 6)
-
-    empty!(storage)
-    @test isempty(storage)
-    @test length(storage.free_refs) == 2
-    recycled = storage.free_refs[end]
-    push!(storage, Position(7, 8))
-    @test storage.refs[1] === recycled
-    @test storage[1] == Position(7, 8)
-    @test first !== second
-
-    resize!(storage, 0)
-    @test isempty(storage)
-    @test length(storage.free_refs) == 2
-    @test_throws ArgumentError resize!(storage, -1)
-end
-
-@testset "Sparse storage construction, indexing, and iteration" begin
-    storage = Sparse(Position)
-    @test storage isa Sparse{Position}
     @test isempty(storage)
     @test iterate(storage) === nothing
     @test eachindex(storage) == Base.OneTo(0)
-    @test firstindex(storage) == 1
-    @test lastindex(storage) == 0
 
-    push!(storage, Position(1, 2))
-    push!(storage, Position(3, 4))
+    storage[e1] = Position(1, 2)
+    storage[e2] = Position(3, 4)
+    @test storage[e1] == Position(1, 2)
+    @test storage[e2] == Position(3, 4)
+    @test Ark._sparse_has(storage, e1)
+    @test Ark._sparse_has(storage, e2)
+    @test length(storage) == 2
     @test eachindex(storage) == Base.OneTo(2)
-    @test firstindex(storage) == 1
-    @test lastindex(storage) == 2
+    @test collect(storage) == [Position(1, 2), Position(3, 4)]
+    @test_throws BoundsError storage[_new_entity(3, 0)]
 
-    @test fill!(storage, Position(5, 6)) === storage
-    @test storage[1] == Position(5, 6)
-    @test storage[2] == Position(5, 6)
+    storage[e1] = Position(5, 6)
+    @test storage[e1] == Position(5, 6)
+    @test pop!(storage) == Position(3, 4)
+    @test !Ark._sparse_has(storage, e2)
+    @test storage[e1] == Position(5, 6)
 
-    value, state = iterate(storage)
-    @test value == Position(5, 6)
-    @test state == 2
-    value, state = iterate(storage, state)
-    @test value == Position(5, 6)
-    @test state == 3
-    @test iterate(storage, state) === nothing
+    empty!(storage)
+    @test isempty(storage)
+    @test iterate(storage) === nothing
+end
+
+@testset "Sparse storage entity mapping" begin
+    storage = Sparse{Position}()
+    e1 = _new_entity(1, 0)
+    e2 = _new_entity(2, 0)
+    e3 = _new_entity(3, 0)
+    storage[e1] = Position(1, 1)
+    storage[e2] = Position(2, 2)
+    storage[e3] = Position(3, 3)
+
+    @test Ark._sparse_remove_entity!(storage, e2)
+    @test !Ark._sparse_has(storage, e2)
+    @test storage[e1] == Position(1, 1)
+    @test storage[e3] == Position(3, 3)
+    @test !Ark._sparse_remove_entity!(storage, e2)
+
+    storage[e2] = Position(4, 4)
+    @test storage[e2] == Position(4, 4)
+    old = _new_entity(4, 0)
+    new = _new_entity(4, 1)
+    storage[old] = Position(5, 5)
+    @test !Ark._sparse_has(storage, new)
+    storage[new] = Position(6, 6)
+    @test storage[new] == Position(6, 6)
+    @test !Ark._sparse_has(storage, old)
+
+    non_isbits = Sparse{NoIsBits}()
+    entity = _new_entity(10, 0)
+    Ark._sparse_ensure_entity!(non_isbits, entity)
+    @test_throws UndefRefError non_isbits[entity]
+    non_isbits[entity] = NoIsBits([7])
+    @test non_isbits[entity].v == [7]
+    @test Ark._sparse_zero_value(NoIsBits) === nothing
 end
 
 @testset "Sparse component access and structural changes" begin
@@ -164,6 +130,34 @@ end
 
     reset!(world)
     @test count_entities(world, Filter(world, (Position,))) == 0
+end
+
+@testset "Sparse entity-keyed storage across tables" begin
+    world = TestWorld(Position => (sparse=true,), Velocity, Health)
+    e1 = new_entity!(world, (Position(1, 2), Velocity(3, 4)))
+    e2 = new_entity!(world, (Position(5, 6), Health(7)))
+    storage = _get_component_columns(_storage(world), Position)
+    @test storage isa Sparse{Position}
+
+    add_components!(world, e1, (Health(8),))
+    remove_components!(world, e2, (Health,))
+    @test _get_component_columns(_storage(world), Position) === storage
+    @test get_components(world, e1, (Position, Health)) == (Position(1, 2), Health(8))
+    @test get_components(world, e2, (Position,)) == (Position(5, 6),)
+
+    remove_components!(world, e1, (Position,))
+    @test !has_components(world, e1, (Position,))
+    add_components!(world, e1, (Position(20, 21),))
+    @test get_components(world, e1, (Position,)) == (Position(20, 21),)
+
+    old = e2
+    remove_entity!(world, old)
+    recycled = new_entity!(world, (Position(30, 31),))
+    @test get_components(world, recycled, (Position,)) == (Position(30, 31),)
+    @test !Ark._sparse_has(storage, old)
+    if recycled._id == old._id
+        @test recycled._gen != old._gen
+    end
 end
 
 @testset "Sparse copy modes" begin
@@ -221,6 +215,29 @@ end
     @test count_entities(other, Filter(other, (Position, Health))) == 0
     recycled = new_entity!(other, (Position(20, 21), Health(22)))
     @test get_components(other, recycled, (Position, Health)) == (Position(20, 21), Health(22))
+end
+
+@testset "Sparse batch removal and reinsertion" begin
+    world = TestWorld(Position => (sparse=true,), Velocity, Health => (sparse=true,))
+    entities = [new_entity!(world, (Position(i, i), Velocity(i, i), Health(i))) for i in 1:4]
+    health_storage = _get_component_columns(_storage(world), Health)
+
+    remove_components!(world, Filter(world, (Position, Velocity, Health)), (Health,))
+    for (i, entity) in enumerate(entities)
+        @test !has_components(world, entity, (Health,))
+        @test !Ark._sparse_has(health_storage, entity)
+        @test get_components(world, entity, (Position, Velocity)) ==
+              (Position(i, i), Velocity(i, i))
+    end
+
+    add_components!(world, Filter(world, (Position, Velocity)), (Health(9),))
+    for entity in entities
+        @test get_components(world, entity, (Health,)) == (Health(9),)
+        @test Ark._sparse_has(health_storage, entity)
+    end
+
+    remove_entities!(world, Filter(world, (Position, Velocity, Health)))
+    @test isempty(health_storage)
 end
 
 @testset "Sparse queries" begin
