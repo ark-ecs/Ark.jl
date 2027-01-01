@@ -169,7 +169,15 @@ function _storage_from_traits(traits::NamedTuple, default_storage=Storage{Vector
     sparse = get(traits, :sparse, false)
     sparse isa Bool || throw(ArgumentError("the sparse component trait must be a Bool"))
     has_storage = haskey(traits, :storage)
-    storage = get(traits, :storage, default_storage)
+
+    # `sparse=true` selects the sparse value container. With no explicit `storage`
+    # it defaults to Vector, independent of the world's default (dense) storage,
+    # which only applies to non-sparse components.
+    if sparse && !has_storage
+        return Storage{_SparseStorage{Vector}}
+    end
+
+    storage = has_storage ? traits.storage : default_storage
     if has_storage && storage isa Type && storage <: Storage
         throw(ArgumentError("component storage must be specified as a raw storage type, for example storage = Vector"))
     end

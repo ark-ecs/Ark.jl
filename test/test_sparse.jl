@@ -429,3 +429,92 @@ end
     @test get_components(world, ref_copy, (NoIsBits,))[1].v === value.v
     @test get_components(world, deep_copy, (NoIsBits,))[1].v !== value.v
 end
+
+@testset "Sparse CommandBuffer new_entity!" begin
+    # Deferred creation takes the preallocated entity path, which must still
+    # initialize sparse storage for the entity.
+    world = TestWorld(Position => (sparse=true,), Velocity)
+    buf = CommandBuffer(world, (NewEntityCommand((Position, Velocity)),))
+    e = new_entity!(buf, (Position(1.0, 2.0), Velocity(3.0, 4.0)))
+    @test !is_alive(world, e)
+    apply!(buf)
+    @test is_alive(world, e)
+    @test get_components(world, e, (Position, Velocity)) ==
+          (Position(1.0, 2.0), Velocity(3.0, 4.0))
+    storage = _get_component_columns(_storage(world), Position)
+    @test Ark._sparse_has(storage, e)
+    @test length(storage) == 1
+end
+
+@testset "StructArray permutation cycle" begin
+    # Sorting a table reorders rows via cycle permutations. A dense StructArray
+    # column takes the SoA cycle branch, while a sparse column is a no-op;
+    # both must keep every component aligned with its entity.
+    world = TestWorld(
+        Position => (sparse=true, storage=StructArray,),
+        Velocity => (storage=StructArray,),
+    )
+    entities = [new_entity!(world, (Position(i, 2i), Velocity(10i, 20i))) for i in 1:40]
+    # Make the stored order differ from sorted order so cycles are non-trivial.
+    for (i, entity) in enumerate(entities)
+        set_components!(world, entity, (Position(length(entities) - i + 1, 0), Velocity(1, 1)))
+    end
+    sort_entities!(world, Filter(world, (Position, Velocity)); by=entity -> entity._id)
+    for entity in entities
+        position, velocity = get_components(world, entity, (Position, Velocity))
+        @test position.x == length(entities) - findfirst(==(entity), entities) + 1
+        @test velocity == Velocity(1, 1)
+    end
+    @test count_entities(world, Filter(world, (Position, Velocity))) == 40
+end
+
+@testset "Sparse storage iteration and guards" begin
+    storage = Sparse{Position}()
+    @test iterate(storage) === nothing
+    @test isempty(storage)
+    e1 = _new_entity(1, 0)
+    e2 = _new_entity(2, 0)
+    storage[e1] = Position(1, 2)
+    storage[e2] = Position(3, 4)
+    # Non-empty iteration over the dense values, in storage order.
+    first_state = iterate(storage)
+    @test first_state[1] == Position(1, 2)
+    second_state = iterate(storage, first_state[2])
+    @test second_state[1] == Position(3, 4)
+    @test iterate(storage, second_state[2]) === nothing
+    @test collect(storage) == [Position(1, 2), Position(3, 4)]
+    @test !isempty(storage)
+    # Removing an out-of-range dense index must throw rather than corrupt state.
+    @test_throws BoundsError Ark._sparse_remove_at!(storage, 3)
+    @test_throws BoundsError Ark._sparse_remove_at!(storage, 0)
+    @test length(storage) == 2
+
+    # isempty on a bare sparse view (unwrapped, so it dispatches to SparseView).
+    world = TestWorld(Position => (sparse=true,))
+    entity = new_entity!(world, (Position(1, 2),))
+    storage = _get_component_columns(_storage(world), Position)
+    table_id = _state(world)._entities[entity._id].table
+    entities = _state(world)._tables[table_id].entities
+    view = Ark._sparse_view(storage, entities)
+    @test !isempty(view)
+    @test length(view) == 1
+    @test collect(view) == [Position(1, 2)]
+    @test first(view) == Position(1, 2)
+    # IndexLinear vectors are iterated via getindex, so the 1-arg iterate is
+    # only reached through an explicit iterate call.
+    view_state = iterate(view)
+    @test view_state[1] == Position(1, 2)
+    @test iterate(view, view_state[2]) === nothing
+    # A second entity exercises the continuation step of iteration.
+    e2 = new_entity!(world, (Position(5, 6),))
+    view2 = Ark._sparse_view(storage, entities)
+    @test length(view2) == 2
+    s1 = iterate(view2)
+    s2 = iterate(view2, s1[2])
+    @test s2[1] == get_components(world, e2, (Position,))[1]
+    @test iterate(view2, s2[2]) === nothing
+    empty_view = Ark._sparse_view(storage, Base.view(entities, 1:0))
+    @test isempty(empty_view)
+    @test iterate(empty_view) === nothing
+    @test Ark._sparse_optional_view(storage, Base.view(entities, 1:0)) === nothing
+end
