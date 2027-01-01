@@ -10,7 +10,7 @@ the value container.
 mutable struct Sparse{C,V<:AbstractVector{C}} <: AbstractVector{C}
     entities::Vector{Entity}
     values::V
-    indices::Vector{Int}
+    indices::Vector{UInt32}
     assigned::Vector{Bool}
 end
 
@@ -18,7 +18,7 @@ _sparse_empty_values(::Type{C}, ::Type{V}) where {C,V<:AbstractVector{C}} = V()
 _sparse_empty_values(::Type{C}, ::Type{V}) where {C,V<:StructArray{C}} = StructArray(C)
 
 function Sparse{C,V}() where {C,V<:AbstractVector{C}}
-    return Sparse{C,V}(Entity[], _sparse_empty_values(C, V), Int[], Bool[])
+    return Sparse{C,V}(Entity[], _sparse_empty_values(C, V), UInt32[], Bool[])
 end
 
 Sparse{C}() where {C} = Sparse{C,Vector{C}}()
@@ -28,16 +28,9 @@ _is_sparse_storage(::Type{A}) where {A} = A <: Sparse
 # Internal storage-mode marker. The actual storage type is Sparse{C,V}.
 struct _SparseStorage{A} <: AbstractVector{Any} end
 
-_new_sparse(::Type{C}, ::Type{Vector}) where {C} = Sparse{C,Vector{C}}()
-_new_sparse(::Type{C}, ::Type{StructArray}) where {C} = Sparse{C,_StructArray_type(C)}()
-
-_storage_type(::Type{Storage{Sparse}}, ::Type{C}) where {C} = Sparse{C,Vector{C}}
 _storage_type(::Type{Storage{_SparseStorage{Vector}}}, ::Type{C}) where {C} = Sparse{C,Vector{C}}
 _storage_type(::Type{Storage{_SparseStorage{StructArray}}}, ::Type{C}) where {C} =
     Sparse{C,_StructArray_type(C)}
-
-_new_storage(::Type{Storage{Sparse}}, ::Type{C}) where {C} = Sparse{C}()
-_new_storage(::Type{Storage{_SparseStorage{A}}}, ::Type{C}) where {A,C} = _new_sparse(C, A)
 
 @inline _sparse_slot(entity::Entity) = Int(entity._id) + 1
 @inline function _same_entity(a::Entity, b::Entity)
@@ -47,7 +40,7 @@ end
 @inline function _sparse_find(storage::Sparse, entity::Entity)
     slot = _sparse_slot(entity)
     slot <= length(storage.indices) || return 0
-    i = @inbounds storage.indices[slot]
+    i = Int(@inbounds storage.indices[slot])
     i == 0 && return 0
     @inbounds return _same_entity(storage.entities[i], entity) ? i : 0
 end
@@ -95,7 +88,7 @@ function _sparse_ensure_entity!(storage::Sparse{C,V}, entity::Entity) where {C,V
 
     slot = _sparse_slot(entity)
     if slot <= length(storage.indices)
-        stale = @inbounds storage.indices[slot]
+        stale = Int(@inbounds storage.indices[slot])
         stale != 0 && _sparse_remove_at!(storage, stale)
     end
 
@@ -306,8 +299,8 @@ end
 
 unpack(a::SparseView) = a
 
-_new_component_columns(::Type{Storage{Sparse}}, ::Type{C}) where {C} = Sparse{C}()
-_new_component_columns(::Type{Storage{_SparseStorage{A}}}, ::Type{C}) where {A,C} = _new_sparse(C, A)
+_new_component_columns(::Type{Storage{_SparseStorage{A}}}, ::Type{C}) where {A,C} =
+    _storage_type(Storage{_SparseStorage{A}}, C)()
 
 @inline _column_or_empty(storage::Sparse, ::Sparse, ::Integer) = storage
 @inline _column_at(storage::Sparse, ::Integer) = storage
