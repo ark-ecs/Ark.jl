@@ -57,12 +57,11 @@ set_relations!
 ## [Storages](@id storage-api)
 
 [Storages](@ref component-storages) define the data structures for the containers of
-[Components](@ref). The built-in ones are Vector, [`Sparse`](@ref), [`StructArray`](@ref), [`GPUVector`](@ref),
+[Components](@ref). The built-in ones are Vector, [`StructArray`](@ref), [`GPUVector`](@ref),
 [`GPUStructArray`](@ref). New ones can be defined implementing the [Storage Interface](@ref new-component-storages).
 
 ```@docs
 Storage
-Sparse
 StructArray
 GPUVector
 GPUStructArray

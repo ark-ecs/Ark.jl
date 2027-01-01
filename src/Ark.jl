@@ -86,6 +86,6 @@ export SetComponentsCommand, SetRelationsCommand
 
 export Relation
 
-export Storage, Sparse, StructArray, GPUStructArray, GPUVector
+export Storage, StructArray, GPUStructArray, GPUVector
 
 end

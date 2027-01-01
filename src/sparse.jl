@@ -1,12 +1,10 @@
-"""
-    Sparse
-
-Entity-keyed sparse component storage. Values are kept in a dense value container
-(`Vector` by default, or `StructArray`) and an entity-to-dense-index map provides
-lookup by entity. Use `Component => (sparse=true,)` in the [`World`](@ref)
-constructor, optionally with `storage=Vector` or `storage=StructArray` to select
-the value container.
-"""
+# Entity-keyed sparse component storage (internal; selected via the `sparse=true`
+# component trait, not part of the public API).
+#
+# Values are kept in a dense value container (`Vector` by default, or
+# `StructArray`) and an entity-to-dense-index map provides lookup by entity.
+# Use `Component => (sparse=true,)` in the World constructor, optionally with
+# `storage=Vector` or `storage=StructArray` to select the value container.
 mutable struct Sparse{C,V<:AbstractVector{C}} <: AbstractVector{C}
     entities::Vector{Entity}
     values::V
@@ -210,7 +208,7 @@ function Base.iterate(storage::Sparse, state::Int)
     return _sparse_value_at(storage, state), state + 1
 end
 
-"""A table/entity-indexed view into an entity-keyed `Sparse` set."""
+# A table/entity-indexed view into an entity-keyed `Sparse` set (internal).
 struct SparseView{C,V<:AbstractVector{C},E<:AbstractVector{Entity}} <: AbstractVector{C}
     storage::Sparse{C,V}
     entities::E
@@ -386,6 +384,12 @@ end
 
 @inline _swap_component_data!(::Sparse, ::UInt32, ::Int, ::Int) = nothing
 
+# Row permutation is a no-op for entity-keyed storage: no data position depends
+# on the table's row order, so there is nothing to move. Unlike the dense
+# methods this does not mark rows in `entity_index`; that is safe because the
+# marking is only consulted to skip already-permuted *row-ordered* data, and
+# `sort_entities!` rebuilds the entity index afterwards. This relies on sparse
+# storage never holding row-ordered data.
 @inline _permute_component_cycle!(
     ::Sparse,
     ::UInt32,

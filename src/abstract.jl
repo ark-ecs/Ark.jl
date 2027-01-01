@@ -30,10 +30,10 @@ struct Relation{T} end
 Storage mode wrapper used internally by Ark. In the world constructor, specify
 the [storage](@ref component-storages) type directly, for example
 `Component => (storage = Vector,)`. Built-in storages include `Vector`,
-`StructArray`, `GPUVector` and `GPUStructArray`. Sparse storage can be selected
-with `Component => (sparse=true,)` or `Component => (storage = Sparse,)`. When
-`sparse=true` is combined with `storage=Vector` or `storage=StructArray`, that
-type is used for the sparse value container.
+`StructArray`, `GPUVector` and `GPUStructArray`. Sparse storage is selected with
+`Component => (sparse=true,)`. When `sparse=true` is combined with
+`storage=Vector` or `storage=StructArray`, that type is used for the sparse
+value container.
 
 If, during world construction, the storage mode is not specified, it defaults to `Vector`.
 
