@@ -184,10 +184,13 @@ function Base.empty!(storage::Sparse)
 end
 
 function Base.sizehint!(storage::Sparse, n::Integer)
-    sizehint!(storage.entities, n)
-    sizehint!(storage.values, n)
-    sizehint!(storage.assigned, n)
-    sizehint!(storage.indices, n)
+    # Only reserve when more room is actually needed. `length >= n` already implies
+    # `capacity >= n`, and calling `sizehint!` below the current length would still
+    # reallocate (notably the entity-id-indexed `indices`, which outlives removals).
+    n > length(storage.entities) && sizehint!(storage.entities, n)
+    n > length(storage.values) && sizehint!(storage.values, n)
+    n > length(storage.assigned) && sizehint!(storage.assigned, n)
+    n > length(storage.indices) && sizehint!(storage.indices, n)
     return storage
 end
 
@@ -338,7 +341,10 @@ end
 @inline _clear_column!(::Sparse, ::Sparse, ::UInt32) = nothing
 
 @inline function _ensure_column_size!(storage::Sparse, ::Sparse, ::UInt32, needed::Int)
-    sizehint!(storage, needed)
+    # Pre-reserve an empty store; otherwise capacity is grown amortized by the
+    # per-entity insertions. A tight `sizehint!` to the growing batch target on
+    # every batch would reallocate each time.
+    isempty(storage) && sizehint!(storage, needed)
     return nothing
 end
 
