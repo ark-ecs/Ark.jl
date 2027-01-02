@@ -1967,6 +1967,11 @@ end
     n::Int,
 )::Tuple{Int,Int} where {M,K}
     world_has_rel = K > 0
+    # Sparse component initialization is only needed (and only generated) when the
+    # world's schema actually contains sparse storage. For dense worlds this avoids
+    # a per-entity table/archetype lookup and component dispatch on every batch create.
+    # In a @generated body `stores` is the concrete `_WorldStorage{CS,...}` type.
+    has_sparse = any(S -> S <: Sparse, fieldtypes(_schema_storage_types(stores)))
     quote
         table = state._tables[Int(table_index)]
         archetype = state._archetypes[table.archetype]
@@ -2017,9 +2022,11 @@ end
         for comp in archetype.components
             _ensure_column_size_for_comp!(state, stores, comp, table_index, new_length)
         end
-        for i in old_length + 1:new_length
-            _initialize_sparse_components_for_entity!(state, stores, table_index, entities[i])
-        end
+        $(has_sparse ? quote
+            for i in old_length + 1:new_length
+                _initialize_sparse_components_for_entity!(state, stores, table_index, entities[i])
+            end
+        end : :(nothing))
 
         return old_length + 1, new_length
     end
