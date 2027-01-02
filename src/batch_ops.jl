@@ -816,6 +816,12 @@ end
     end
 
     push!(exprs, :(start_idx = length(new_table) + 1))
+    for id in rem_ids
+        push!(exprs, :(_remove_component_entities!(
+            world_state, stores, $id,
+            view(batch.table.entities, batch.start_idx:batch.end_idx),
+        )))
+    end
     push!(exprs, :(_move_entities!(world_state, stores, batch.table.id, new_table.id, batch.end_idx)))
 
     if DEF === Val{true}
@@ -826,8 +832,10 @@ end
             val_expr = :(add.$i)
 
             push!(exprs, :($cols_sym = _get_component_columns(stores, $T)))
-            push!(exprs, :(@inbounds $col_sym = $cols_sym[new_table_index]))
-            push!(exprs, :(@inbounds fill!(view($col_sym, start_idx:length($col_sym)), $val_expr)))
+            push!(exprs, :($col_sym = _column_at($cols_sym, new_table_index)))
+            push!(exprs, :(_fill_component_values!(
+                $col_sym, new_table.entities, start_idx, length(new_table), $val_expr,
+            )))
         end
     end
 
@@ -976,6 +984,10 @@ end
             ) :
               (:(nothing))
             )
+            archetype = world_state._archetypes[table.archetype]
+            for comp in archetype.components
+                _remove_component_entities!(world_state, stores, comp, table.entities)
+            end
             _recycle_entities!(world_state._entity_pool, table.entities._data)
             empty!(table)
             for comp in world_state._archetypes[table.archetype].components
@@ -1072,8 +1084,10 @@ end
             val_expr = :(values.$i)
 
             push!(body_exprs.args, :($cols_sym = _get_component_columns(stores, $T)))
-            push!(body_exprs.args, :(@inbounds $col_sym = $cols_sym[table_idx]))
-            push!(body_exprs.args, :(fill!(view($col_sym, indices[1]:indices[2]), $val_expr)))
+            push!(body_exprs.args, :($col_sym = _column_at($cols_sym, table_idx)))
+            push!(body_exprs.args, :(_fill_component_values!(
+                $col_sym, table.entities, indices[1], indices[2], $val_expr,
+            )))
         end
         push!(exprs, :(
             if !isempty(values)
@@ -1160,9 +1174,14 @@ end
         col_sym = Symbol("col", i)
         vec_sym = Symbol("vec", i)
         push!(exprs, :(@inbounds $cols_sym = _get_component_columns(stores, $(comp_types[i]))))
-        push!(exprs, :(@inbounds $col_sym = $cols_sym[Int(table.id)]))
+        push!(exprs, :($col_sym = _column_at($cols_sym, Int(table.id))))
 
-        if storage_types[i] <: GPUVector
+        if storage_types[i] <: Sparse
+            push!(exprs, :($vec_sym = _sparse_view($col_sym, view(table.entities, Int(start_idx):Int(end_idx)))))
+            if fieldcount(comp_types[i]) != 0
+                push!(exprs, :($vec_sym = FieldViewable($vec_sym)))
+            end
+        elseif storage_types[i] <: GPUVector
             push!(exprs, :($vec_sym = _gpuvector_view($col_sym, Int(start_idx):Int(end_idx))))
         elseif storage_types[i] <: StructArray || storage_types[i] <: GPUStructArray ||
                fieldcount(comp_types[i]) == 0

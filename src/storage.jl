@@ -1,3 +1,4 @@
+_storage_container_type(::Type{A}) where {A} = A <: Sparse ? A : Vector{A}
 
 @inline _component_type(::Type{A}) where {A<:AbstractArray} = eltype(A)
 @inline _storage_array_type(::Type{A}) where {A<:AbstractArray} = A
@@ -42,6 +43,8 @@ end
     return table <= length(cols) ? (@inbounds cols[table]) : empty
 end
 
+@inline _column_at(cols::Vector, table::Integer) = @inbounds cols[table]
+
 @noinline function _type_vector(@nospecialize(T::Type{<:Tuple}))::Vector{Any}
     n = fieldcount(T)
     types = Vector{Any}(undef, n)
@@ -79,7 +82,7 @@ end
     return empties
 end
 
-@inline function _get_component(cols::Vector{A}, arch::UInt32, row::UInt32) where {A<:AbstractArray}
+@inline function _get_component(cols::Vector{A}, arch::UInt32, row::UInt32, ::Entity) where {A<:AbstractArray}
     return @inbounds cols[arch][row]
 end
 
@@ -87,9 +90,23 @@ end
     cols::Vector{A},
     arch::UInt32,
     row::UInt32,
+    ::Entity,
     value,
 ) where {A<:AbstractArray}
     return @inbounds cols[arch][row] = value
+end
+
+@inline _insert_component!(col::AbstractVector, ::Entity, value) = push!(col, value)
+
+function _fill_component_values!(
+    col::AbstractVector,
+    ::AbstractVector{Entity},
+    start_idx::Int,
+    end_idx::Int,
+    value,
+)
+    fill!(view(col, start_idx:end_idx), value)
+    return nothing
 end
 
 @generated function _new_storage_column(::Type{C}, ::Type{A}) where {C,A<:AbstractArray}
@@ -120,6 +137,7 @@ end
     return col
 end
 
+
 @inline function _column_for_write!(
     cols::Vector{A},
     empty::A,
@@ -131,6 +149,7 @@ end
     @inbounds col = cols[table]
     return col
 end
+
 
 function _activate_column!(cols::Vector{A}, empty::A, arch::Int, cap::Int) where {C,A<:AbstractArray{C,1}}
     sizehint!(_column_for_write!(cols, empty, arch), cap)
@@ -146,6 +165,7 @@ end
     end
     return
 end
+
 
 function _ensure_column_size!(
     cols::Vector{A},
@@ -232,6 +252,18 @@ end
     end
 end
 
+@inline function _copy_component_data!(
+    cols::Vector{A},
+    old_table::UInt32,
+    new_table::UInt32,
+    old_row::UInt32,
+    mode::Val,
+    ::Entity,
+    ::Entity,
+) where {C,A<:AbstractArray{C,1}}
+    return _copy_component_data!(cols, old_table, new_table, old_row, mode)
+end
+
 @generated function _copy_component_data_per_field!(
     cols::Vector{A},
     old_table::UInt32,
@@ -283,6 +315,15 @@ end
 function _remove_component_data!(cols::Vector{A}, arch::UInt32, row::UInt32) where {A<:AbstractArray}
     @inbounds col = cols[arch]
     _swap_remove!(col, row)
+end
+
+@inline function _remove_component_data!(
+    cols::Vector{A},
+    arch::UInt32,
+    row::UInt32,
+    ::Entity,
+) where {A<:AbstractArray}
+    return _remove_component_data!(cols, arch, row)
 end
 
 @generated function _remove_component_data!(

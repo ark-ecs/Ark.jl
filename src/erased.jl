@@ -2,10 +2,10 @@
 const _FW_ActivateColumn = FunctionWrapper{Nothing,Tuple{Int,Int}}
 const _FW_EnsureColumnSize = FunctionWrapper{Nothing,Tuple{UInt32,Int}}
 const _FW_MoveData = FunctionWrapper{Nothing,Tuple{UInt32,UInt32,UInt32}}
-const _FW_CopyData = FunctionWrapper{Nothing,Tuple{UInt32,UInt32,UInt32}}
+const _FW_CopyData = FunctionWrapper{Nothing,Tuple{UInt32,UInt32,UInt32,Entity,Entity}}
 const _FW_CopyDataToEnd = FunctionWrapper{Nothing,Tuple{UInt32,UInt32}}
 const _FW_ClearColumn = FunctionWrapper{Nothing,Tuple{UInt32}}
-const _FW_RemoveData = FunctionWrapper{Nothing,Tuple{UInt32,UInt32}}
+const _FW_RemoveData = FunctionWrapper{Nothing,Tuple{UInt32,UInt32,Entity}}
 const _FW_SwapData = FunctionWrapper{Nothing,Tuple{UInt32,Int,Int}}
 const _FW_PermuteCycle = FunctionWrapper{Nothing,Tuple{UInt32,Entities,Vector{_EntityIndex},Int}}
 
@@ -46,12 +46,13 @@ end
     _ensure_column_size!(op.storage, op.empty, arch, needed)
 (op::_MoveDataOp)(old_table::UInt32, new_table::UInt32, row::UInt32) =
     _move_component_data!(op.storage, old_table, new_table, row)
-(op::_CopyDataOp)(old_table::UInt32, new_table::UInt32, old_row::UInt32) =
-    _copy_component_data!(op.storage, old_table, new_table, old_row, op.mode)
+(op::_CopyDataOp)(old_table::UInt32, new_table::UInt32, old_row::UInt32, source_entity::Entity, dest_entity::Entity) =
+    _copy_component_data!(op.storage, old_table, new_table, old_row, op.mode, source_entity, dest_entity)
 (op::_CopyDataToEndOp)(old_table::UInt32, new_table::UInt32) =
     _copy_component_data_to_end!(op.storage, old_table, new_table)
 (op::_ClearColumnOp)(table::UInt32) = _clear_column!(op.storage, op.empty, table)
-(op::_RemoveDataOp)(table::UInt32, row::UInt32) = _remove_component_data!(op.storage, table, row)
+(op::_RemoveDataOp)(table::UInt32, row::UInt32, entity::Entity) =
+    _remove_component_data!(op.storage, table, row, entity)
 (op::_SwapDataOp)(table::UInt32, i::Int, j::Int) = _swap_component_data!(op.storage, table, i, j)
 (op::_PermuteCycleOp)(table::UInt32, entities::Entities, entity_index::Vector{_EntityIndex}, start::Int) =
     _permute_component_cycle!(op.storage, table, entities, entity_index, start)

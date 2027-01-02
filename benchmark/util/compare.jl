@@ -4,8 +4,8 @@ struct Row
     name::String
     n::Int
     time_ns::Float64
-    allocs::Int
-    bytes::Int
+    allocs::Float64
+    bytes::Float64
 end
 
 struct RowAoS
@@ -22,8 +22,8 @@ mutable struct CompareRow
     time_ns_a::Float64
     time_ns_b::Float64
     factor::Float64
-    allocs::Int
-    bytes::Int
+    allocs::Float64
+    bytes::Float64
 end
 
 function CompareRow()
@@ -68,7 +68,7 @@ function table_to_markdown(data::Vector{CompareRow})::String
 
     body = join(
         [
-            @sprintf("| %-40s | %7d | %14.2f | %14.2f | %6.2f | %7d | %8d |",
+            @sprintf("| %-40s | %7d | %14.2f | %14.2f | %6.2f | %7g | %8g |",
                 r.name, r.n, r.time_ns_a, r.time_ns_b, r.factor, r.allocs, r.bytes)
             for r in data
         ], "\n")
@@ -123,8 +123,8 @@ function table_to_html(data::Vector{CompareRow})::String
             <td align="right">%.2fns</td>
             <td align="right">%.2fns</td>
             <td align="right">%s %.2f</td>
-            <td align="right">%d</td>
-            <td align="right">%d</td>
+            <td align="right">%g</td>
+            <td align="right">%g</td>
             </tr>
             """, r.n, r.time_ns_a, r.time_ns_b, emoji, r.factor, r.allocs, r.bytes)
 
@@ -162,8 +162,8 @@ function read_bench_table(file::String)::Vector{Row}
                     parts[1],
                     parse(Int, parts[2]),
                     parse(Float64, parts[3]),
-                    parse(Int, parts[4]),
-                    parse(Int, parts[5]),
+                    parse(Float64, parts[4]),
+                    parse(Float64, parts[5]),
                 ),
             )
         end

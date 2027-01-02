@@ -9,11 +9,11 @@ using PrecompileTools
         x::Float64
     end
     struct C end
-    @compile_workload _world_type_params(ntuple(_ -> A, 40))
+    @compile_workload _world_type_params(map(_normalize_world_spec, ntuple(_ -> A, 40)))
     for boxed in (true, false)
         # world with relations
         @compile_workload let
-            w = World(A, B => Storage{StructArray}, Relation{C}; boxed=boxed)
+            w = World(A, B => (storage=StructArray,), Relation{C}; boxed=boxed)
             e1 = new_entity!(w, (A(0.0), B(0.0)))
             e2 = new_entity!(w, (A(0.0), B(0.0), C() => e1))
             e3 = copy_entity!(w, e1)
@@ -58,7 +58,7 @@ using PrecompileTools
         end
         # world without relations
         @compile_workload let
-            w = World(A, B => Storage{StructArray}, C; boxed=boxed)
+            w = World(A, B => (storage=StructArray,), C; boxed=boxed)
             f = Filter(w, (A,); register=true)
             e1 = new_entity!(w, (A(0.0),))
             e2 = new_entity!(w, (A(0.0), B(0.0)))

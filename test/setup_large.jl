@@ -29,14 +29,16 @@ const M_mask = ceil(Int, N_fake / 64)
 const offset_ID = (M_mask - 1) * 64 - 1
 
 function TestWorld(
-    comp_types::Union{Type,Pair{<:Type,<:Type}}...;
+    comp_types::Ark._WorldComponentSpec...;
     initial_capacity::Int=128,
     allow_mutable=false,
     boxed::Bool=DEFAULT_WORLD_BOXED[],
 )
-    raw_types = map(arg -> arg isa Type ? arg : arg.first, comp_types)
+    default_storage = Storage{WrappedVector}
+    comp_types = map(arg -> Ark._normalize_world_spec(arg, default_storage), comp_types)
+    raw_types = map(arg -> arg.first, comp_types)
     types = map(Ark._unwrap_relation_type, raw_types)
-    storages = map(arg -> arg isa Type ? Storage{WrappedVector} : arg.second, comp_types)
+    storages = map(arg -> arg.second, comp_types)
     relation_types = map(Ark._unwrap_relation_type, filter(Ark._declares_relation, raw_types))
     storages = collect(Any, storages)
     for i in 1:length(storages)

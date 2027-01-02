@@ -9,7 +9,7 @@ const WORLD_MODES = (true, false)
 const DEFAULT_WORLD_BOXED = Ref(first(WORLD_MODES))
 
 function TestWorld(
-    comp_types::Union{Type,Pair{<:Type,<:Type}}...;
+    comp_types::Ark._WorldComponentSpec...;
     initial_capacity::Int=16,
     allow_mutable=false,
     boxed::Bool=DEFAULT_WORLD_BOXED[],

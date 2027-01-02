@@ -13,7 +13,7 @@ However, it is highly recommended to use immutable types,
 because mutable objects are usually allocated on the heap in Julia,
 which defeats Ark's claim of high performance.
 Mutable types are disallowed by default, but can be enabled when constructing a [`World`](@ref)
-by the optional argument `allow_mutable` of the [world constructor](@ref World(::Type...; ::Bool)).
+by the optional argument `allow_mutable` of the [world constructor](@ref World).
 
 ## Accessing components
 
@@ -140,6 +140,39 @@ For these columns, Ark offers storage types for both CPU anf GPU computing by de
   - ≈10-20% runtime overhead for component operations and entity creation.
   - Slower component access with [get_components](@ref get_components(::World, ::Entity, ::Tuple)) and [set_components!](@ref set_components!(::World, ::Entity, ::Tuple)).
 
+#### Sparse storage
+
+Sparse storage keeps component values in entity-keyed sparse sets. Lookup and
+mutation use entity identity rather than the entity's row in a table. Queries
+use entity-based views, so iteration remains consistent when tables or rows
+change. Ark's existing archetype and filter behavior is preserved, while sparse
+query access can be slower than dense storage.
+
+Select sparse storage with the `sparse` component trait:
+
+```jldoctest; output = false
+world = World(
+    Position => (sparse=true,),
+    Velocity => (storage=StructArray,),
+    Health,
+)
+
+# output
+
+World(entities=0, comp_types=(Position, Velocity, Health))
+```
+
+The named-tuple form accepts `sparse` and `storage`; omitted traits use their
+defaults. `sparse=true` uses `Vector` values by default. It can be combined with
+`storage=Vector` or `storage=StructArray` to select the sparse value container.
+Other storage modes cannot be combined with `sparse=true`. Components and
+`Relation{T}` declarations can use bare types for default storage or the
+`Component => traits` form for custom traits. Use raw storage types such as
+`storage = Vector` or `storage = StructArray`; the `Component => Storage{T}` and
+`storage = Storage{T}` forms are not supported.
+As with dense StructArray storage, fieldless and mutable components are not
+supported when `storage=StructArray` is used as the sparse value container.
+
 ### GPU Storages
 
 #### Unified Memory Storages
@@ -151,12 +184,12 @@ For these columns, Ark offers storage types for both CPU anf GPU computing by de
 
 ## Storage Selection
 
-The storage mode can be selected per component type by using the [`Storage`](@ref) wrapper during world construction.
+The storage mode can be selected per component type by specifying the storage type in the `storage` trait during world construction.
 
 ```jldoctest; output = false
 world = World(
-    Position => Storage{Vector},
-    Velocity => Storage{StructArray},
+    Position => (storage = Vector,),
+    Velocity => (storage = StructArray,),
     Health,
 )
 
@@ -165,12 +198,12 @@ world = World(
 World(entities=0, comp_types=(Position, Velocity, Health))
 ```
 
-The default is `Storage{Vector}` if no storage mode is specified:
+The default is `Vector` if no storage mode is specified:
 
 ```jldoctest; output = false
 world = World(
     Position,
-    Velocity => Storage{StructArray},
+    Velocity => (storage = StructArray,),
 )
 
 # output
@@ -184,8 +217,8 @@ To use the [`GPUVector`](@ref) or the [`GPUStructArray`](@ref) storage, also the
 using CUDA
 
 world = World(
-    Position => Storage{GPUVector{:CUDA}},
-    Velocity => Storage{GPUStructArray{:CUDA}},
+    Position => (storage = GPUVector{:CUDA},),
+    Velocity => (storage = GPUStructArray{:CUDA},),
 )
 ```
 
@@ -194,8 +227,8 @@ It is useful to run and test GPU-shaped code on machines without a device:
 
 ```jldoctest; output = false
 world = World(
-    Position => Storage{GPUVector{:CPU}},
-    Velocity => Storage{GPUStructArray{:CPU}},
+    Position => (storage = GPUVector{:CPU},),
+    Velocity => (storage = GPUStructArray{:CPU},),
 )
 
 # output
@@ -222,8 +255,8 @@ Base.sizehint!(w::WrappedVector, i::Integer) = sizehint!(w.v, i)
 Base.pop!(w::WrappedVector) = pop!(w.v)
 
 world = World(
-    Position => Storage{WrappedVector},
-    Velocity => Storage{StructArray},
+    Position => (storage = WrappedVector,),
+    Velocity => (storage = StructArray,),
 )
 
 # output

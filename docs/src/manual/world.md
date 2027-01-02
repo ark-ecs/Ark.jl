@@ -33,9 +33,15 @@ World(entities=0, comp_types=(Position, Velocity))
 This may seem unusual, but it allows Ark to leverage Julia's compile-time programming
 features for the best performance.
 
+Components can be declared by type for default storage, or as `Component => traits`
+with a named tuple for custom traits. Relation components can likewise be declared
+directly as `Relation{ChildOf}` or with traits. The `storage` trait takes the storage
+type directly, such as `storage = Vector`; the `Component => Storage{T}` and
+`storage = Storage{T}` forms are not supported.
+
 ## Initial capacity
 
-The [World constructor](@ref World(::Type...)) takes an option keyword argument `initial_capacity`
+The [World constructor](@ref World) takes an option keyword argument `initial_capacity`
 to allocate memory for the given number of [entities](@ref Entities) in each [archetype](@ref Architecture).
 This is useful to speed up entity creations by avoiding repeated allocations.
 

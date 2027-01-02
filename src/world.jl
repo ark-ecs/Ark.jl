@@ -102,7 +102,7 @@ end
 The World is the central storage for [entities](@ref Entities),
 [components](@ref Components) and [resources](@ref Resources).
 
-See the constructor [World](@ref World(::Union{Type,Pair}...; ::Int, ::Bool)) for details.
+See the constructor [World](@ref World) for details.
 """
 struct World{Storage<:_WorldStorage,State<:_WorldState} <: _AbstractWorld
     _stores::Storage
@@ -122,7 +122,8 @@ _is_boxed(::Type{<:_WorldStorage{CS,RT,S}}) where {CS,RT,S} = S === Memory{Any}
 function _storage_ref(sym::Symbol, @nospecialize(Storage::Type{<:_WorldStorage}), i::Int)
     if _is_boxed(Storage)
         A = fieldtype(_schema_storage_types(Storage), i)
-        return :((@inbounds $sym._storages[$i])::Vector{$A})
+        T = _storage_container_type(A)
+        return :((@inbounds $sym._storages[$i])::$T)
     end
     return :($sym._storages.$i)
 end
@@ -153,16 +154,63 @@ _storage(world::World) = getfield(world, :_stores)
 _state(world::World) = getfield(world, :_state)
 
 Base.@assume_effects :foldable function _world_type_params(comp_types::Tuple)
-    raw_types = map(arg -> arg isa Type ? arg : arg.first, comp_types)
+    raw_types = map(arg -> arg.first, comp_types)
     types = map(_unwrap_relation_type, raw_types)
-    storages = map(arg -> arg isa Type ? Storage{Vector} : arg.second, comp_types)
+    storages = map(arg -> arg.second, comp_types)
     relation_types = map(_unwrap_relation_type, filter(_declares_relation, raw_types))
     return (Tuple{types...}, Tuple{storages...}, Tuple{relation_types...})
 end
 
+function _storage_from_traits(traits::NamedTuple, default_storage=Storage{Vector})
+    unknown = setdiff(keys(traits), (:storage, :sparse))
+    isempty(unknown) || throw(ArgumentError("unknown component trait(s): $(join(unknown, ", "))"))
+
+    has_sparse = haskey(traits, :sparse)
+    sparse = get(traits, :sparse, false)
+    sparse isa Bool || throw(ArgumentError("the sparse component trait must be a Bool"))
+    has_storage = haskey(traits, :storage)
+
+    # `sparse=true` selects the sparse value container. With no explicit `storage`
+    # it defaults to Vector, independent of the world's default (dense) storage,
+    # which only applies to non-sparse components.
+    if sparse && !has_storage
+        return Storage{_SparseStorage{Vector}}
+    end
+
+    storage = has_storage ? traits.storage : default_storage
+    if has_storage && storage isa Type && storage <: Storage
+        throw(ArgumentError("component storage must be specified as a raw storage type, for example storage = Vector"))
+    end
+    if storage isa Type && storage <: AbstractVector && !(storage <: Storage)
+        storage = Storage{storage}
+    end
+    storage isa Type && storage <: Storage ||
+        throw(ArgumentError("component storage must be an AbstractVector storage type"))
+
+    if storage === Storage{Sparse}
+        has_sparse && !sparse && throw(ArgumentError("storage = Sparse requires sparse=true"))
+        return Storage{_SparseStorage{Vector}}
+    elseif sparse
+        if storage === Storage{Vector}
+            return Storage{_SparseStorage{Vector}}
+        elseif storage === Storage{StructArray}
+            return Storage{_SparseStorage{StructArray}}
+        else
+            throw(ArgumentError("sparse=true supports only Vector or StructArray value containers, got $storage"))
+        end
+    end
+    return storage
+end
+
+_normalize_world_spec(arg::Pair{<:Type,<:NamedTuple}, default_storage::Type{<:Storage}=Storage{Vector}) =
+    arg.first => _storage_from_traits(arg.second, default_storage)
+_normalize_world_spec(arg::Type, default_storage::Type{<:Storage}=Storage{Vector}) = arg => default_storage
+
+const _WorldComponentSpec = Union{Type,Pair{<:Type,<:NamedTuple}}
+
 """
     World(
-        comp_types::Type...;
+        comp_types::Union{Type,Pair{<:Type,<:NamedTuple}}...;
         initial_capacity::Int=16,
         allow_mutable::Bool=false,
         boxed::Bool=false,
@@ -173,8 +221,14 @@ Creates a new, empty [`World`](@ref) for the given component types.
 All component types that will be used with the world must be specified.
 This allows Ark to use Julia's compile-time method generation to achieve the best performance.
 
-For each component type, an individual [storage mode](@ref component-storages) can be set.
-Relation components are declared in the constructor with [`Relation{T}`](@ref Relation).
+Components can be declared by type to use the default [storage mode](@ref component-storages),
+or as `Component => traits` with a named tuple for custom traits such as
+`Position => (sparse=true,)` and `Velocity => (storage=StructArray,)`.
+Relation components can likewise be declared as [`Relation{T}`](@ref Relation)
+or `Relation{T} => traits`. The `storage` trait takes the storage type directly,
+for example `storage = Vector`. The `Component => Storage{T}` and
+`storage = Storage{T}` forms are not supported. With `sparse=true`, `storage`
+can select the `Vector` or `StructArray` value container.
 
 Additional arguments can be used to allow mutable component types (forbidden by default and discouraged),
 to choose an initial capacity for entities in [archetypes](@ref Architecture) and to choose a world mode
@@ -208,9 +262,23 @@ A World with individually configured storage modes:
 
 ```jldoctest; setup = :(using Ark; include(string(dirname(pathof(Ark)), "/docs.jl"))), output = false
 world = World(
-    Position => Storage{StructArray},
-    Velocity => Storage{StructArray},
-    Health => Storage{Vector},
+    Position => (storage = StructArray,),
+    Velocity => (storage = StructArray,),
+    Health => (storage = Vector,),
+)
+
+# output
+
+World(entities=0, comp_types=(Position, Velocity, Health))
+```
+
+A World with a sparse component and a trait-configured dense component:
+
+```jldoctest; setup = :(using Ark; include(string(dirname(pathof(Ark)), "/docs.jl"))), output = false
+world = World(
+    Position => (sparse=true,),
+    Velocity => (storage=StructArray,),
+    Health,
 )
 
 # output
@@ -219,12 +287,13 @@ World(entities=0, comp_types=(Position, Velocity, Health))
 ```
 """
 function World(
-    comp_types::Union{Type,Pair{<:Type,<:Type}}...;
+    comp_types::_WorldComponentSpec...;
     initial_capacity::Int=16,
     allow_mutable=false,
     boxed::Bool=false,
 )
-    types, storages, relation_types = _world_type_params(comp_types)
+    normalized = map(_normalize_world_spec, comp_types)
+    types, storages, relation_types = _world_type_params(normalized)
     _World_from_types(
         Val{types}(),
         Val{storages}(),
@@ -402,6 +471,7 @@ end
     stores::Storage,
     table::_Table,
     index::_EntityIndex,
+    entity::Entity,
 )::Nothing where {Storage<:_WorldStorage}
     CS = _schema_storage_types(Storage)
     inline_jtable = fieldcount(CS) <= 10
@@ -411,8 +481,8 @@ end
         storage = _storage_ref(:stores, Storage, i)
         call =
             inline_jtable ?
-            :(@inline _remove_component_data!($storage, index.table, index.row)) :
-            :(_remove_component_data!($storage, index.table, index.row))
+            :(@inline _remove_component_data!($storage, index.table, index.row, entity)) :
+            :(_remove_component_data!($storage, index.table, index.row, entity))
         push!(remove_exprs, :(
             if _get_bit(arch_mask, $i)
                 $call
@@ -436,10 +506,10 @@ end
     CS = _schema_storage_types(Storage)
     world_has_rel = _has_relations(_schema_relation_types(Storage))
 
-    unrolled_call = :(@inline _remove_all_component_data!(world_state, stores, table, index))
+    unrolled_call = :(@inline _remove_all_component_data!(world_state, stores, table, index, entity))
     loop_call = quote
         for comp in archetype.components
-            _swap_remove_in_column_for_comp!(world_state, stores, comp, index.table, index.row)
+            _swap_remove_in_column_for_comp!(world_state, stores, comp, index.table, index.row, entity)
         end
     end
     if _is_boxed(Storage)
@@ -904,9 +974,12 @@ function reset!(world::W) where {W<:World}
     _reset!(world_state._cache)
 
     for table in world_state._tables
+        archetype = world_state._archetypes[table.archetype]
+        for comp in archetype.components
+            _remove_component_entities!(world_state, world_storage, comp, table.entities)
+        end
         empty!(table)
         _clear!(table.filters[])
-        archetype = world_state._archetypes[table.archetype]
         for comp in archetype.components
             _clear_component_data!(world_state, world_storage, comp, table.id)
         end
@@ -956,8 +1029,10 @@ end
                 ),
             )
         end
-        if (mode <: Storage{StructArray} || mode <: Storage{<:GPUStructArray}) &&
-           fieldcount(T) == 0
+        uses_struct_array = mode <: Storage{StructArray} ||
+                            mode <: Storage{_SparseStorage{StructArray}} ||
+                            mode <: Storage{<:GPUStructArray}
+        if uses_struct_array && fieldcount(T) == 0
             throw(
                 ArgumentError("can't use $(mode) for $(nameof(T)) because it has no fields"),
             )
@@ -967,7 +1042,9 @@ end
     # Immutability checks
     for (T, mode) in zip(types, storage_val_types)
         if ismutabletype(T)
-            if mode <: Storage{StructArray} || mode <: Storage{<:GPUStructArray}
+            if mode <: Storage{StructArray} ||
+               mode <: Storage{_SparseStorage{StructArray}} ||
+               mode <: Storage{<:GPUStructArray}
                 throw(
                     ArgumentError("Component type $(nameof(T)) must be immutable because it uses StructArray storage"),
                 )
@@ -998,7 +1075,7 @@ end
             comp_types = $(_type_vector(CS))
             relation_flags = $relation_flags
         end
-        storage_container_type = Tuple{map(A -> Vector{A}, _storage_types)...}
+        storage_container_type = Tuple{map(_storage_container_type, _storage_types)...}
         empty_container_type = Tuple{_storage_types...}
         storage_values = Expr(
             :tuple,
@@ -1073,6 +1150,54 @@ end
 @generated function _get_component_empty(stores::_WorldStorage{CS}, ::Type{C}) where {CS<:Tuple,C}
     index = _component_index(CS, C)
     return _empty_ref(:stores, stores, index)
+end
+
+@generated function _initialize_sparse_component!(
+    ::_WorldState,
+    stores::_WorldStorage{CS},
+    comp::Int,
+    entity::Entity,
+) where {CS}
+    call_exprs = Expr[]
+    for i in 1:fieldcount(CS)
+        if fieldtypes(CS)[i] <: Sparse
+            push!(call_exprs, :(_sparse_ensure_entity!($(_storage_ref(:stores, stores, i)), entity)))
+        else
+            push!(call_exprs, Expr(:block))
+        end
+    end
+    return _generate_component_switch(:comp, call_exprs)
+end
+
+@generated function _remove_component_entities!(
+    ::_WorldState,
+    stores::_WorldStorage{CS},
+    comp::Int,
+    entities::AbstractVector{Entity},
+) where {CS}
+    call_exprs = Expr[]
+    for i in 1:fieldcount(CS)
+        if fieldtypes(CS)[i] <: Sparse
+            push!(call_exprs, :(_sparse_remove_entities!($(_storage_ref(:stores, stores, i)), entities)))
+        else
+            push!(call_exprs, Expr(:block))
+        end
+    end
+    return _generate_component_switch(:comp, call_exprs)
+end
+
+function _initialize_sparse_components_for_entity!(
+    state::_WorldState,
+    stores::_WorldStorage,
+    table_index::Integer,
+    entity::Entity,
+)
+    table = state._tables[table_index]
+    archetype = state._archetypes[table.archetype]
+    for comp in archetype.components
+        _initialize_sparse_component!(state, stores, comp, entity)
+    end
+    return nothing
 end
 
 # see the performance bug at https://github.com/JuliaLang/julia/issues/63480 for why
@@ -1733,8 +1858,9 @@ function _new_entity_expr(
     if Preallocated
         push!(exprs, :(_activate_entity!(world_state._entity_pool, entity)))
         push!(exprs, :(_place_entity!(world_state, entity, table)))
+        push!(exprs, :(_initialize_sparse_components_for_entity!(world_state, stores, table, entity)))
     else
-        push!(exprs, :(tmp = _create_entity!(world_state, table)))
+        push!(exprs, :(tmp = _create_entity!(world_state, stores, table)))
         push!(exprs, :(entity = tmp[1]))
     end
 
@@ -1746,8 +1872,8 @@ function _new_entity_expr(
         val_expr = :(values.$i)
 
         push!(exprs, :($cols_sym = _get_component_columns(stores, $T)))
-        push!(exprs, :(@inbounds $col_sym = $cols_sym[table]))
-        push!(exprs, :(push!($col_sym, $val_expr)))
+        push!(exprs, :($col_sym = _column_at($cols_sym, table)))
+        push!(exprs, :(_insert_component!($col_sym, entity, $val_expr)))
     end
 
     push!(exprs, Expr(:return, Expr(:tuple, :entity, :table)))
@@ -1806,9 +1932,10 @@ end
     end
 end
 
-@inline function _create_entity!(state::_WorldState, table_index::UInt32)::Tuple{Entity,Int}
+@inline function _create_entity!(state::_WorldState, stores::_WorldStorage, table_index::UInt32)::Tuple{Entity,Int}
     entity = _reserve_entity!(state)
     index = _place_entity!(state, entity, table_index)
+    _initialize_sparse_components_for_entity!(state, stores, table_index, entity)
     return entity, index
 end
 
@@ -1840,6 +1967,11 @@ end
     n::Int,
 )::Tuple{Int,Int} where {M,K}
     world_has_rel = K > 0
+    # Sparse component initialization is only needed (and only generated) when the
+    # world's schema actually contains sparse storage. For dense worlds this avoids
+    # a per-entity table/archetype lookup and component dispatch on every batch create.
+    # In a @generated body `stores` is the concrete `_WorldStorage{CS,...}` type.
+    has_sparse = any(S -> S <: Sparse, fieldtypes(_schema_storage_types(stores)))
     quote
         table = state._tables[Int(table_index)]
         archetype = state._archetypes[table.archetype]
@@ -1890,6 +2022,11 @@ end
         for comp in archetype.components
             _ensure_column_size_for_comp!(state, stores, comp, table_index, new_length)
         end
+        $(has_sparse ? quote
+            for i in old_length + 1:new_length
+                _initialize_sparse_components_for_entity!(state, stores, table_index, entities[i])
+            end
+        end : :(nothing))
 
         return old_length + 1, new_length
     end
@@ -1942,7 +2079,7 @@ end
 )::Nothing where {CS<:Tuple,AddIds,RemIds}
     remove_exprs = Expr[
         :(@inline _remove_component_data!(
-            $(_storage_ref(:stores, stores, i)), index.table, index.row,
+            $(_storage_ref(:stores, stores, i)), index.table, index.row, entity,
         )) for i in RemIds
     ]
 
@@ -2056,6 +2193,8 @@ end
     to_table::UInt32,
     row::UInt32,
     mode::Val,
+    source_entity::Entity,
+    dest_entity::Entity,
 )::Nothing where {Storage<:_WorldStorage}
     CS = _schema_storage_types(Storage)
     inline_jtable = fieldcount(CS) <= 10
@@ -2065,8 +2204,8 @@ end
         storage = _storage_ref(:stores, Storage, i)
         call =
             inline_jtable ?
-            :(@inline _copy_component_data!($storage, from_table, to_table, row, mode)) :
-            :(_copy_component_data!($storage, from_table, to_table, row, mode))
+            :(@inline _copy_component_data!($storage, from_table, to_table, row, mode, source_entity, dest_entity)) :
+            :(_copy_component_data!($storage, from_table, to_table, row, mode, source_entity, dest_entity))
         push!(copy_exprs, :(
             if _get_bit(copy_mask, $i)
                 $call
@@ -2088,7 +2227,9 @@ function _copy_entity_block_expr(
     components_expr::Expr,
     filter_mask_expr::Union{Nothing,Expr},
 )
-    unrolled_call = :(_copy_all_component_data!(stores, copy_mask, index.table, $new_table_expr, index.row, mode))
+    unrolled_call = :(_copy_all_component_data!(
+        stores, copy_mask, index.table, $new_table_expr, index.row, mode, entity, new_entity,
+    ))
     if erased
         return quote
             for comp in $components_expr
@@ -2097,7 +2238,7 @@ function _copy_entity_block_expr(
                         continue
                     end
                 ))
-                _copy_component_data!(world_state, stores, comp, index.table, $new_table_expr, index.row, mode)
+                _copy_component_data!(world_state, stores, comp, index.table, $new_table_expr, index.row, mode, entity, new_entity)
             end
         end
     end
@@ -2119,7 +2260,7 @@ function _copy_entity_block_expr(
                         continue
                     end
                 ))
-                _copy_component_data!(world_state, stores, comp, index.table, $new_table_expr, index.row, mode)
+                _copy_component_data!(world_state, stores, comp, index.table, $new_table_expr, index.row, mode, entity, new_entity)
             end
         end
     end
@@ -2153,7 +2294,7 @@ end
         _check_locked(world_state)
 
         index = world_state._entities[entity._id]
-        new_entity, new_row = _create_entity!(world_state, index.table)
+        new_entity, new_row = _create_entity!(world_state, stores, index.table)
         table = world_state._tables[index.table]
         archetype = world_state._archetypes[table.archetype]
 
@@ -2238,7 +2379,7 @@ end
     push!(exprs, :(new_table = world_state._tables[new_table_index]))
     push!(exprs, :(new_archetype = world_state._archetypes_hot[new_table.archetype]))
 
-    push!(exprs, :(entity_and_row = _create_entity!(world_state, new_table_index)))
+    push!(exprs, :(entity_and_row = _create_entity!(world_state, stores, new_table_index)))
     push!(exprs, :(new_entity = entity_and_row[1]))
 
     # Copy component data only for components present in both the old and the new archetype
@@ -2261,8 +2402,8 @@ end
         val_expr = :(add.$i)
 
         push!(exprs, :($cols_sym = _get_component_columns(stores, $T)))
-        push!(exprs, :(@inbounds $col_sym = $cols_sym[new_table_index]))
-        push!(exprs, :(@inbounds push!($col_sym, $val_expr)))
+        push!(exprs, :($col_sym = _column_at($cols_sym, new_table_index)))
+        push!(exprs, :(_insert_component!($col_sym, new_entity, $val_expr)))
     end
 
     push!(exprs, :(
@@ -2347,7 +2488,7 @@ end
         val_sym = Symbol("v", i)
 
         push!(exprs, :($(cols_sym) = _get_component_columns(stores, $T)))
-        push!(exprs, :($(val_sym) = _get_component($(cols_sym), idx.table, idx.row)))
+        push!(exprs, :($(val_sym) = _get_component($(cols_sym), idx.table, idx.row, entity)))
     end
 
     vals = Symbol[Symbol("v", i) for i in 1:length(types)]
@@ -2424,7 +2565,7 @@ end
         val_expr = :(values.$i)
 
         push!(exprs, :($cols_sym = _get_component_columns(stores, $T)))
-        push!(exprs, :(_set_component!($cols_sym, idx.table, idx.row, $val_expr)))
+        push!(exprs, :(_set_component!($cols_sym, idx.table, idx.row, entity, $val_expr)))
     end
 
     push!(exprs, Expr(:return, :values))
@@ -2697,8 +2838,8 @@ end
         val_expr = :(add.$i)
 
         push!(exprs, :($cols_sym = _get_component_columns(stores, $T)))
-        push!(exprs, :(@inbounds $col_sym = $cols_sym[new_table_index]))
-        push!(exprs, :(push!($col_sym, $val_expr)))
+        push!(exprs, :($col_sym = _column_at($cols_sym, new_table_index)))
+        push!(exprs, :(_insert_component!($col_sym, entity, $val_expr)))
     end
 
     if !isempty(add_types)
@@ -2848,13 +2989,15 @@ end
     new_table::UInt32,
     old_row::UInt32,
     mode::CP,
+    source_entity::Entity,
+    dest_entity::Entity,
 ) where {CS<:Tuple,CP<:Val}
     _check_copy_mode(CP)
     if _is_boxed(stores)
-        return :(_erased_copy_data(state, stores, comp, mode)(old_table, new_table, old_row))
+        return :(_erased_copy_data(state, stores, comp, mode)(old_table, new_table, old_row, source_entity, dest_entity))
     end
     call_exprs = Expr[
-        :(_copy_component_data!($(_storage_ref(:stores, stores, i)), old_table, new_table, old_row, mode))
+        :(_copy_component_data!($(_storage_ref(:stores, stores, i)), old_table, new_table, old_row, mode, source_entity, dest_entity))
         for i in 1:fieldcount(CS)
     ]
     _generate_component_switch(:comp, call_exprs)
@@ -2900,12 +3043,15 @@ end
     comp::Int,
     table::UInt32,
     row::UInt32,
+    entity::Entity,
 ) where {CS<:Tuple}
     if _is_boxed(stores)
-        return :(_erased_remove_data(state, stores, comp)(table, row))
+        return :(_erased_remove_data(state, stores, comp)(table, row, entity))
     end
-    call_exprs =
-        Expr[:(_remove_component_data!($(_storage_ref(:stores, stores, i)), table, row)) for i in 1:fieldcount(CS)]
+    call_exprs = Expr[
+        :(_remove_component_data!($(_storage_ref(:stores, stores, i)), table, row, entity))
+        for i in 1:fieldcount(CS)
+    ]
     _generate_component_switch(:comp, call_exprs)
 end
 

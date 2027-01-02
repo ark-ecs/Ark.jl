@@ -14,7 +14,6 @@ and [Resources](@ref resources-api).
 
 ```@docs
 World
-World(::Type...)
 reset!
 is_locked
 Relation
